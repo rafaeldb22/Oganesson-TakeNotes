@@ -5,12 +5,14 @@ import '../ui/i18n.dart';
 import 'dart:io' show Platform, Process;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/note.dart';
+import '../ui/folder_badge.dart';
 import 'pomodoro_sync.dart';
 
 /// Cuándo avisar de las tareas. Se guarda en cada dispositivo, igual que los
@@ -149,6 +151,36 @@ List<(DateTime, String)> reminderTimes(Note n, ReminderPrefs p, DateTime now) {
   final due = n.dueAt?.toLocal();
   if (due == null) return const [];
   final local = now.toLocal();
+  final custom = n.alerts;
+  if (custom != null) {
+    // Avisos elegidos para esta tarea.
+    if (!p.enabled || custom.isEmpty) return const [];
+    final allDay = n.isAllDay;
+    final found = <DateTime, String>{};
+    for (final m in custom) {
+      final DateTime at;
+      final String body;
+      if (allDay) {
+        final d = m ~/ 1440;
+        at = DateTime(due.year, due.month, due.day - d, p.hour, p.minute);
+        body = _dueText(due, d, true);
+      } else {
+        at = due.subtract(Duration(minutes: m));
+        body = m == 0
+            ? tr('Vence ahora')
+            : (m % 1440 == 0
+                ? _dueText(due, m ~/ 1440, false)
+                : trf('Vence en {0} · a las {1}',
+                    [duracionTexto(Duration(minutes: m)), _clock(due)]));
+      }
+      if (at.isAfter(local)) found.putIfAbsent(at, () => body);
+    }
+    final times = found.keys.toList()..sort();
+    return [
+      for (final at in times.take(Reminders.maxPerNote))
+        (at.toUtc(), found[at]!),
+    ];
+  }
   // En UTC para que un cambio de hora no descuente un día.
   int daysBetween(DateTime a, DateTime b) =>
       DateTime.utc(b.year, b.month, b.day)
@@ -233,32 +265,69 @@ class Reminders {
 
   /// Botones del aviso. En Windows cada botón lleva su orden y la nota.
   /// Las notas solo de calendario no tienen botón "Hecha".
-  NotificationDetails _details(String noteId, {bool done = true}) =>
-      NotificationDetails(
-        android: AndroidNotificationDetails(
-          'recordatorios',
-          'Recordatorios',
-          channelDescription: 'Avisos de las notas temporales',
-          importance: Importance.high,
-          priority: Priority.high,
-          category: AndroidNotificationCategory.reminder,
-          actions: [
-            if (done)
-              AndroidNotificationAction('done', tr('Hecha'),
-                  showsUserInterface: true, cancelNotification: true),
-            AndroidNotificationAction('snooze', tr('Posponer 10 min'),
+  /// Carpeta de una nota (la pone la pantalla principal): su icono y su
+  /// color salen en el aviso.
+  Folder? Function(String? id)? folderOf;
+
+  /// Imágenes de carpeta ya preparadas para los avisos, por color.
+  final _badges = <int, Uint8List>{};
+  final _badgeFiles = <int, Uri>{};
+
+  Future<void> _prepareBadges(Iterable<Note> notes) async {
+    for (final n in notes) {
+      final c = folderOf?.call(n.folderId)?.color;
+      if (c == null || _badges.containsKey(c)) continue;
+      final png = await folderBadgePng(c);
+      if (png != null) _badges[c] = png;
+      if (Platform.isWindows) {
+        final f = await folderBadgeFile(c);
+        if (f != null) _badgeFiles[c] = f;
+      }
+    }
+  }
+
+  NotificationDetails _details(String noteId,
+      {bool done = true, Folder? folder}) {
+    final color = folder?.color;
+    final badge = color == null ? null : _badges[color];
+    final file = color == null ? null : _badgeFiles[color];
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        'recordatorios',
+        'Recordatorios',
+        channelDescription: 'Avisos de las notas temporales',
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.reminder,
+        largeIcon: badge == null ? null : ByteArrayAndroidBitmap(badge),
+        color: color == null ? null : Color(color),
+        subText: folder?.name,
+        actions: [
+          if (done)
+            AndroidNotificationAction('done', tr('Hecha'),
                 showsUserInterface: true, cancelNotification: true),
-          ],
-        ),
-        windows: WindowsNotificationDetails(
-          actions: [
-            if (done)
-              WindowsAction(content: tr('Hecha'), arguments: 'done|$noteId'),
-            WindowsAction(
-                content: tr('Posponer 10 min'), arguments: 'snooze|$noteId'),
-          ],
-        ),
-      );
+          AndroidNotificationAction('snooze', tr('Posponer 10 min'),
+              showsUserInterface: true, cancelNotification: true),
+        ],
+      ),
+      windows: WindowsNotificationDetails(
+        subtitle: folder?.name,
+        images: [
+          if (file != null)
+            WindowsImage(file,
+                altText: folder?.name ?? '',
+                placement: WindowsImagePlacement.appLogoOverride,
+                crop: WindowsImageCrop.circle),
+        ],
+        actions: [
+          if (done)
+            WindowsAction(content: tr('Hecha'), arguments: 'done|$noteId'),
+          WindowsAction(
+              content: tr('Posponer 10 min'), arguments: 'snooze|$noteId'),
+        ],
+      ),
+    );
+  }
 
   Future<void> init() async {
     if (!supported || _ready) return;
@@ -509,7 +578,8 @@ class Reminders {
         .toList();
     final today = DateTime.now().toIso8601String().substring(0, 10);
     final sig = '${prefs.encode()}|$today|${relevant.map((n) => '${n.id}|'
-        '${n.dueAt}|${n.remindAt}|${n.isSingleDay}|${n.title}|${n.vault}').join(';')}';
+        '${n.dueAt}|${n.remindAt}|${n.isSingleDay}|${n.title}|${n.vault}|'
+        '${n.alerts}|${folderOf?.call(n.folderId)?.color}').join(';')}';
     if (sig == _lastSignature) return;
     _lastSignature = sig;
     _debounce?.cancel();
@@ -529,6 +599,7 @@ class Reminders {
       _lastSignature = '';
     }
     if (notes.isNotEmpty && p.enabled) await askPermission();
+    await _prepareBadges(notes);
 
     if (Platform.isWindows) {
       _active = notes;
@@ -578,7 +649,7 @@ class Reminders {
           _titleOf(n),
           body,
           tz.TZDateTime.from(at, tz.UTC),
-          _details(n.id, done: n.checkable),
+          _details(n.id, done: n.checkable, folder: folderOf?.call(n.folderId)),
           androidScheduleMode: exact
               ? AndroidScheduleMode.exactAllowWhileIdle
               : AndroidScheduleMode.inexactAllowWhileIdle,
@@ -628,7 +699,8 @@ class Reminders {
   Future<void> _showNow(Note n, String body) async {
     final id = _nextShownId;
     _nextShownId = id >= 100000 ? 1 : id + 1;
-    await _plugin.show(id, _titleOf(n), body, _details(n.id, done: n.checkable),
+    await _plugin.show(id, _titleOf(n), body,
+        _details(n.id, done: n.checkable, folder: folderOf?.call(n.folderId)),
         payload: 'open|${n.id}');
   }
 }

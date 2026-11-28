@@ -114,6 +114,27 @@ class Note {
   static const checkToken = 'opt:check';
   bool get checkable => links.contains(checkToken);
 
+  /// Avisos propios de la tarea, en minutos antes de que acabe (en las de
+  /// todo el día, días enteros a la hora de los avisos). Van en `links`
+  /// para no necesitar otra migración.
+  static const alertsPrefix = 'opt:alerts=';
+
+  /// null = los avisos generales (Ajustes → Avisos); vacío = sin avisos.
+  Set<int>? get alerts {
+    for (final l in links) {
+      if (!l.startsWith(alertsPrefix)) continue;
+      final v = l.substring(alertsPrefix.length);
+      if (v == 'off') return {};
+      return v
+          .split(',')
+          .map(int.tryParse)
+          .whereType<int>()
+          .where((m) => m >= 0)
+          .toSet();
+    }
+    return null;
+  }
+
   /// Fin de la barra: las de un solo día acaban a las 24:00 de ese día.
   DateTime? get barEnd {
     final d = dueAt;
@@ -311,6 +332,9 @@ class Folder {
     required this.updatedAt,
     this.color,
     this.deleted = false,
+    this.parentId,
+    this.position,
+    this.treeKnown = true,
   });
 
   final String id;
@@ -320,12 +344,27 @@ class Folder {
   final DateTime createdAt;
   DateTime updatedAt;
 
-  Map<String, dynamic> toRow({String? userId}) => {
+  /// Carpeta que la contiene (null = arriba del todo).
+  String? parentId;
+
+  /// Orden entre sus hermanas (null = por fecha de creación).
+  double? position;
+
+  /// false si la fila no traía `parent_id` (Supabase sin la migración 014):
+  /// entonces se conservan la carpeta madre y el orden de este dispositivo.
+  final bool treeKnown;
+
+  /// Para ordenar: la posición elegida o, si no, la fecha de creación.
+  double get sortKey => position ?? createdAt.millisecondsSinceEpoch.toDouble();
+
+  Map<String, dynamic> toRow({String? userId, bool tree = true}) => {
         'id': id,
         if (userId != null) 'user_id': userId,
         'name': name,
         'color': color,
         'deleted': deleted,
+        if (tree) 'parent_id': parentId,
+        if (tree) 'position': position,
         'created_at': createdAt.toUtc().toIso8601String(),
         'updated_at': updatedAt.toUtc().toIso8601String(),
       };
@@ -338,6 +377,9 @@ class Folder {
       name: (r['name'] as String?) ?? '',
       color: c is int ? c : (c is num ? c.toInt() : null),
       deleted: r['deleted'] == true,
+      parentId: r['parent_id'] as String?,
+      position: (r['position'] as num?)?.toDouble(),
+      treeKnown: r.containsKey('parent_id'),
       createdAt: _parseDate(r['created_at']) ?? updated,
       updatedAt: updated,
     );

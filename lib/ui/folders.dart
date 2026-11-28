@@ -20,15 +20,18 @@ const folderColors = <int>[
 
 /// Crear o editar una carpeta (nombre + color). Devuelve la carpeta.
 Future<Folder?> editFolderDialog(BuildContext context, NotesRepository repo,
-    {Folder? folder}) async {
+    {Folder? folder, String? parentId}) async {
   final name = TextEditingController(text: folder?.name ?? '');
   var color = folder?.color ?? folderColors.first;
   final result = await showDialog<String>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) => AlertDialog(
-        title:
-            Text(folder == null ? tr('Nueva carpeta') : tr('Editar carpeta')),
+        title: Text(folder != null
+            ? tr('Editar carpeta')
+            : (parentId == null
+                ? tr('Nueva carpeta')
+                : tr('Nueva subcarpeta'))),
         content: SizedBox(
           width: 340,
           child: Column(
@@ -103,7 +106,9 @@ Future<Folder?> editFolderDialog(BuildContext context, NotesRepository repo,
     return null;
   }
   if (result != 'ok' || text.isEmpty) return null;
-  if (folder == null) return repo.createFolder(text, color: color);
+  if (folder == null) {
+    return repo.createFolder(text, color: color, parentId: parentId);
+  }
   repo.renameFolder(folder.id, text, color: color);
   return folder;
 }

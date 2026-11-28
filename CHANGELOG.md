@@ -2,6 +2,22 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [3.19.0] — 2026-11-28
+
+### Added
+- **Subfolders**: right-click a folder → New subfolder. Folders can be dragged like notes: drop on the
+  top/bottom edge of another folder to reorder, in the middle to put it inside, or on the strip under
+  the folders to take it out. Menu → Move to… / Take out of… (also on the phone).
+  Run `supabase/migrations/014_folder_tree.sql` once to sync subfolders between devices; without it
+  they stay on each device.
+- **Photos in the AI assistant**: attach up to 4 photos to a message (any provider).
+- **Per-task reminders** in the date sheet, like TickTick/Todoist: several at once (at due time, 5/15/30 min,
+  1–2 h, 1–2 days, 1 week before; days before for all-day tasks), Default or No reminders.
+
+### Changed
+- **Reminder notifications** show the folder's icon in its colour and the folder name instead of the
+  Oganesson logo (Android and Windows).
+
 ## [3.18.0] — 2026-11-28
 
 ### Changed

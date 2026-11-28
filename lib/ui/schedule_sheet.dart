@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -69,12 +71,19 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
   bool _allDay = true;
   bool _checkable = false;
 
+  /// Avisos de esta tarea: null = los generales, vacío = ninguno.
+  Set<int>? _alerts;
+
   @override
   void initState() {
     super.initState();
     final n = widget.repo.byId(widget.noteId);
     _repeat = n?.repeat;
     _checkable = n?.checkable ?? false;
+    _alerts = n?.alerts;
+    unawaited(Reminders.instance.loadPrefs().then((_) {
+      if (mounted) setState(() {});
+    }));
     // Nota nueva en el calendario: lo normal es un solo día.
     _oneDay = n?.isSingleDay ?? (n?.dueAt == null);
     // Sin hora clave salvo que la nota ya tenga una hora exacta.
@@ -172,6 +181,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
         .setSchedule(widget.noteId, remindAt: _savedStart, dueAt: _savedEnd);
     widget.repo.setRepeat(widget.noteId, _repeat);
     widget.repo.setCheckable(widget.noteId, _checkable);
+    widget.repo.setAlerts(widget.noteId, _alerts);
     Reminders.instance.askPermission();
     Navigator.pop(context);
   }
@@ -275,7 +285,13 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 4),
+            _AlertsPicker(
+              allDay: _allDay,
+              value: _alerts,
+              onChanged: (v) => setState(() => _alerts = v),
+            ),
+            const SizedBox(height: 10),
             // Inicio / fin: tocar uno para editarlo.
             Row(
               children: [
@@ -516,6 +532,127 @@ class _Segmented extends StatelessWidget {
 }
 
 /// Opción que se enciende y se apaga (con color y un pequeño rebote).
+/// Avisos de la tarea, como en TickTick o Todoist: varios a la vez con un
+/// toque, "Por defecto" (lo de Ajustes → Avisos) o "Sin avisos".
+class _AlertsPicker extends StatelessWidget {
+  const _AlertsPicker(
+      {required this.allDay, required this.value, required this.onChanged});
+  final bool allDay;
+  final Set<int>? value;
+  final ValueChanged<Set<int>?> onChanged;
+
+  static const _timed = [
+    (0, 'A la hora'),
+    (5, '5 min antes'),
+    (15, '15 min antes'),
+    (30, '30 min antes'),
+    (60, '1 h antes'),
+    (120, '2 h antes'),
+    (1440, '1 día antes'),
+    (2880, '2 días antes'),
+    (10080, '1 semana antes'),
+  ];
+  static const _days = [
+    (0, 'El mismo día'),
+    (1440, '1 día antes'),
+    (2880, '2 días antes'),
+    (10080, '1 semana antes'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final v = value;
+    final prefs = Reminders.instance.prefs;
+    final options = allDay ? _days : _timed;
+    void toggle(int m) {
+      final next = {...?v}..remove(-1);
+      if (!next.remove(m)) next.add(m);
+      // Sin ninguno elegido, vuelven los avisos generales.
+      onChanged(next.isEmpty ? null : next);
+    }
+
+    Widget chip(String label, bool on, VoidCallback onTap, {IconData? icon}) =>
+        Bouncy(
+          pressedScale: 0.93,
+          child: AnimatedContainer(
+            duration: Anim.medium,
+            curve: Anim.curve,
+            decoration: BoxDecoration(
+              color: on ? p.accent.withValues(alpha: 0.14) : p.background,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                  color:
+                      on ? p.accent.withValues(alpha: 0.6) : Colors.transparent,
+                  width: 1.3),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 15, color: on ? p.accent : p.secondary),
+                    const SizedBox(width: 5),
+                  ],
+                  Text(label,
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                          color: on ? p.accent : null)),
+                ]),
+              ),
+            ),
+          ),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(children: [
+          Icon(Icons.notifications_active_outlined,
+              size: 17, color: p.secondary),
+          const SizedBox(width: 6),
+          Text(tr('Avisos'),
+              style: const TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: Anim.fast,
+              child: Text(
+                key: ValueKey('$v|$allDay'),
+                v == null
+                    ? tr('Los de Ajustes → Avisos')
+                    : v.isEmpty
+                        ? tr('Esta tarea no avisará')
+                        : (allDay
+                            ? trf('A las {0}', [
+                                '${prefs.hour}:${prefs.minute.toString().padLeft(2, '0')}'
+                              ])
+                            : trn(v.length, '{0} aviso', '{0} avisos')),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: p.secondary),
+              ),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          chip(tr('Por defecto'), v == null, () => onChanged(null),
+              icon: Icons.auto_mode_rounded),
+          for (final (m, label) in options)
+            chip(tr(label), v?.contains(m) ?? false, () => toggle(m)),
+          chip(tr('Sin avisos'), v != null && v.isEmpty, () => onChanged({}),
+              icon: Icons.notifications_off_outlined),
+        ]),
+      ],
+    );
+  }
+}
+
 class _ToggleChip extends StatelessWidget {
   const _ToggleChip({
     super.key,

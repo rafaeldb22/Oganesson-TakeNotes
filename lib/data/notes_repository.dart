@@ -349,6 +349,66 @@ class NotesRepository extends ChangeNotifier {
   List<Folder> get folders => _folders.values.where((f) => !f.deleted).toList()
     ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
 
+  /// false si Supabase aún no tiene la migración 014 (`parent_id`,
+  /// `position`): las subcarpetas se quedan en este dispositivo.
+  bool serverHasFolderTree = true;
+
+  bool _liveFolder(String? id) =>
+      id != null && _folders[id] != null && !_folders[id]!.deleted;
+
+  /// Carpetas dentro de [parentId] (null = las de arriba del todo, también
+  /// las que apuntan a una carpeta que ya no existe), en su orden.
+  List<Folder> childrenOf(String? parentId) => _folders.values
+      .where((f) =>
+          !f.deleted &&
+          (parentId == null
+              ? !_liveFolder(f.parentId)
+              : f.parentId == parentId && f.id != parentId))
+      .toList()
+    ..sort((a, b) {
+      final c = a.sortKey.compareTo(b.sortKey);
+      return c != 0 ? c : a.createdAt.compareTo(b.createdAt);
+    });
+
+  /// ¿[id] está dentro de [ancestor] (a cualquier profundidad) o es ella?
+  bool folderInside(String id, String ancestor) {
+    String? cur = id;
+    final seen = <String>{};
+    while (cur != null && seen.add(cur)) {
+      if (cur == ancestor) return true;
+      cur =
+          _liveFolder(_folders[cur]?.parentId) ? _folders[cur]!.parentId : null;
+    }
+    return false;
+  }
+
+  /// Mueve la carpeta [id] dentro de [parentId] (null = arriba del todo),
+  /// antes de [beforeId] o, sin él, al final. No se puede meter en sí misma
+  /// ni en una de sus subcarpetas.
+  bool moveFolder(String id, {String? parentId, String? beforeId}) {
+    final f = _folders[id];
+    if (_disposed || f == null) return false;
+    if (parentId != null && folderInside(parentId, id)) return false;
+    final siblings = childrenOf(parentId).where((s) => s.id != id).toList();
+    final at = beforeId == null
+        ? siblings.length
+        : siblings.indexWhere((s) => s.id == beforeId);
+    siblings.insert(at < 0 ? siblings.length : at, f);
+    if (f.parentId != parentId) {
+      f.parentId = parentId;
+      f.updatedAt = _nextStamp(f.updatedAt);
+      _dirtyFolders.add(f.id);
+    }
+    for (final (i, s) in siblings.indexed) {
+      if (s.position == i.toDouble()) continue;
+      s.position = i.toDouble();
+      s.updatedAt = _nextStamp(s.updatedAt);
+      _dirtyFolders.add(s.id);
+    }
+    _changed();
+    return true;
+  }
+
   /// Notas en la papelera (borradas hace menos de 3 días), más recientes antes.
   List<Note> get trash {
     final limit =
@@ -796,6 +856,15 @@ class NotesRepository extends ChangeNotifier {
   }
 
   /// Tarea que se completa (true) o nota solo de calendario (false).
+  /// Avisos de una tarea: null = los generales, vacío = ninguno.
+  void setAlerts(String id, Set<int>? minutes) => _edit(id, (n) {
+        n.links.removeWhere((l) => l.startsWith(Note.alertsPrefix));
+        if (minutes == null) return;
+        final sorted = minutes.toList()..sort();
+        n.links.add(
+            '${Note.alertsPrefix}${sorted.isEmpty ? 'off' : sorted.join(',')}');
+      });
+
   void setCheckable(String id, bool on) => _edit(id, (n) {
         n.links.remove(Note.checkToken);
         if (on) n.links.add(Note.checkToken);
@@ -918,12 +987,13 @@ class NotesRepository extends ChangeNotifier {
 
   // ----------------------------------------------------- cambios carpetas
 
-  Folder createFolder(String name, {int? color}) {
+  Folder createFolder(String name, {int? color, String? parentId}) {
     final now = DateTime.now().toUtc();
     final f = Folder(
         id: newNoteId(),
         name: name.trim(),
         color: color,
+        parentId: _liveFolder(parentId) ? parentId : null,
         createdAt: now,
         updatedAt: now);
     _folders[f.id] = f;
@@ -942,15 +1012,22 @@ class NotesRepository extends ChangeNotifier {
     _changed();
   }
 
-  /// Borra la carpeta; sus notas pasan a "Todas" (no se borran).
+  /// Borra la carpeta; sus notas y subcarpetas pasan a la carpeta que la
+  /// contenía (o a "Sin carpeta"). No se borra ninguna nota.
   void deleteFolder(String id) {
     final f = _folders[id];
     if (_disposed || f == null) return;
+    final up = _liveFolder(f.parentId) ? f.parentId : null;
     f.deleted = true;
     f.updatedAt = _nextStamp(f.updatedAt);
     _dirtyFolders.add(id);
+    for (final c in _folders.values.where((c) => c.parentId == id)) {
+      c.parentId = up;
+      c.updatedAt = _nextStamp(c.updatedAt);
+      _dirtyFolders.add(c.id);
+    }
     for (final n in _notes.values.where((n) => n.folderId == id).toList()) {
-      n.folderId = null;
+      n.folderId = up;
       n.updatedAt = _nextStamp(n.updatedAt);
       _dirty.add(n.id);
     }
@@ -1014,6 +1091,9 @@ class NotesRepository extends ChangeNotifier {
       }
       try {
         final frows = await _client.from('folders').select();
+        if (frows.isNotEmpty) {
+          serverHasFolderTree = frows.first.containsKey('parent_id');
+        }
         for (final r in frows) {
           if (_mergeFolder(Folder.fromRow(r))) changed = true;
         }
@@ -1110,10 +1190,26 @@ class NotesRepository extends ChangeNotifier {
           continue;
         }
         sent[id] = f.updatedAt;
-        rows.add(f.toRow(userId: userId));
+        rows.add(f.toRow(userId: userId, tree: serverHasFolderTree));
       }
       if (rows.isNotEmpty) {
-        await _client.from('folders').upsert(rows);
+        try {
+          await _client.from('folders').upsert(rows);
+        } on PostgrestException catch (e) {
+          // Sin la migración 014: se sube sin subcarpetas ni orden.
+          if (!serverHasFolderTree ||
+              !'${e.message} ${e.details}'.contains('parent_id') &&
+                  !'${e.message} ${e.details}'.contains('position')) {
+            rethrow;
+          }
+          serverHasFolderTree = false;
+          await _client.from('folders').upsert([
+            for (final r in rows)
+              Map.of(r)
+                ..remove('parent_id')
+                ..remove('position'),
+          ]);
+        }
         sent.forEach((id, ts) {
           if (_folders[id]?.updatedAt == ts) _dirtyFolders.remove(id);
         });
@@ -1208,6 +1304,11 @@ class NotesRepository extends ChangeNotifier {
     final local = _folders[remote.id];
     if (local != null && !remote.updatedAt.isAfter(local.updatedAt)) {
       return false;
+    }
+    if (!remote.treeKnown && local != null) {
+      remote
+        ..parentId = local.parentId
+        ..position = local.position;
     }
     _folders[remote.id] = remote;
     _dirtyFolders.remove(remote.id);

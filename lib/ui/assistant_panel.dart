@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
+import 'dart:typed_data';
+
 import '../data/ai_assistant.dart';
+import 'note_image.dart' show pickImageBytes;
 import '../data/notes_repository.dart';
 import 'anim.dart';
 import 'format.dart' show fechaMedia;
@@ -208,11 +211,25 @@ class _AssistantPanelState extends State<AssistantPanel> {
       ) ??
       const {};
 
+  /// Fotos adjuntas al próximo mensaje (hasta 4).
+  final _photos = <Uint8List>[];
+
+  Future<void> _attach() async {
+    final picked = await pickImageBytes(context);
+    if (!mounted || picked.isEmpty) return;
+    setState(() {
+      _photos.addAll(picked.take(4 - _photos.length));
+    });
+    _focus.requestFocus();
+  }
+
   void _send([String? text]) {
     final t = text ?? _input.text;
-    if (t.trim().isEmpty || s.busy) return;
+    if ((t.trim().isEmpty && _photos.isEmpty) || s.busy) return;
+    final photos = List<Uint8List>.of(_photos);
     _input.clear();
-    s.send(t);
+    setState(_photos.clear);
+    s.send(t, photos: photos);
     _focus.requestFocus();
   }
 
@@ -382,65 +399,132 @@ class _AssistantPanelState extends State<AssistantPanel> {
               borderRadius: BorderRadius.circular(22),
               border: Border.all(color: p.separator),
             ),
-            padding: const EdgeInsets.fromLTRB(16, 2, 6, 2),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: CallbackShortcuts(
-                    bindings: {
-                      // Intro envía; Mayús+Intro, salto de línea.
-                      const SingleActivator(LogicalKeyboardKey.enter): _send,
-                    },
-                    child: TextField(
-                      controller: _input,
-                      focusNode: _focus,
-                      autofocus: autoKeyboard,
-                      minLines: 1,
-                      maxLines: 5,
-                      contextMenuBuilder: textFieldMenu,
-                      textInputAction: TextInputAction.newline,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        hintText: tr('Pregunta o pide algo…'),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding:
-                            const EdgeInsets.symmetric(vertical: 12),
+            padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              // Fotos adjuntas, con su ✕.
+              AnimatedSize(
+                duration: Anim.medium,
+                curve: Anim.curve,
+                alignment: Alignment.topLeft,
+                child: _photos.isEmpty
+                    ? const SizedBox(width: double.infinity)
+                    : SizedBox(
+                        height: 72,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
+                          children: [
+                            for (final (i, b) in _photos.indexed)
+                              Padding(
+                                key: ObjectKey(b),
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Stack(children: [
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Image.memory(b,
+                                        width: 60,
+                                        height: 60,
+                                        fit: BoxFit.cover,
+                                        cacheWidth: 180),
+                                  ),
+                                  Positioned(
+                                    right: 2,
+                                    top: 2,
+                                    child: GestureDetector(
+                                      onTap: () =>
+                                          setState(() => _photos.removeAt(i)),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(2),
+                                        decoration: const BoxDecoration(
+                                            color: Colors.black54,
+                                            shape: BoxShape.circle),
+                                        child: const Icon(Icons.close_rounded,
+                                            size: 14, color: Colors.white),
+                                      ),
+                                    ),
+                                  ),
+                                ]).animate().fadeIn(duration: Anim.fast).scale(
+                                    begin: const Offset(0.8, 0.8),
+                                    curve: Curves.easeOutBack,
+                                    duration: Anim.medium),
+                              ),
+                          ],
+                        ),
+                      ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: IconButton(
+                      tooltip: tr('Adjuntar fotos'),
+                      onPressed: s.busy || _photos.length >= 4 ? null : _attach,
+                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                    ),
+                  ),
+                  Expanded(
+                    child: CallbackShortcuts(
+                      bindings: {
+                        // Intro envía; Mayús+Intro, salto de línea.
+                        const SingleActivator(LogicalKeyboardKey.enter): _send,
+                      },
+                      child: TextField(
+                        controller: _input,
+                        focusNode: _focus,
+                        autofocus: autoKeyboard,
+                        minLines: 1,
+                        maxLines: 5,
+                        contextMenuBuilder: textFieldMenu,
+                        textInputAction: TextInputAction.newline,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          hintText: tr('Pregunta o pide algo…'),
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 12),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  // Mientras responde, el botón detiene la respuesta.
-                  child: AnimatedScale(
-                    scale: _input.text.trim().isEmpty && !s.busy ? 0.85 : 1,
-                    duration: Anim.medium,
-                    curve: Curves.easeOutBack,
-                    child: AnimatedSwitcher(
-                      duration: Anim.fast,
-                      transitionBuilder: (c, a) =>
-                          ScaleTransition(scale: a, child: c),
-                      child: s.busy
-                          ? IconButton.filledTonal(
-                              key: const ValueKey('detener'),
-                              tooltip: tr('Detener'),
-                              onPressed: s.cancel,
-                              icon: const Icon(Icons.stop_rounded),
-                            )
-                          : IconButton.filled(
-                              key: const ValueKey('enviar'),
-                              tooltip: tr('Enviar'),
-                              onPressed:
-                                  _input.text.trim().isEmpty ? null : _send,
-                              icon: const Icon(Icons.arrow_upward_rounded),
-                            ),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    // Mientras responde, el botón detiene la respuesta.
+                    child: AnimatedScale(
+                      scale: _input.text.trim().isEmpty &&
+                              _photos.isEmpty &&
+                              !s.busy
+                          ? 0.85
+                          : 1,
+                      duration: Anim.medium,
+                      curve: Curves.easeOutBack,
+                      child: AnimatedSwitcher(
+                        duration: Anim.fast,
+                        transitionBuilder: (c, a) =>
+                            ScaleTransition(scale: a, child: c),
+                        child: s.busy
+                            ? IconButton.filledTonal(
+                                key: const ValueKey('detener'),
+                                tooltip: tr('Detener'),
+                                onPressed: s.cancel,
+                                icon: const Icon(Icons.stop_rounded),
+                              )
+                            : IconButton.filled(
+                                key: const ValueKey('enviar'),
+                                tooltip: tr('Enviar'),
+                                onPressed: _input.text.trim().isEmpty &&
+                                        _photos.isEmpty
+                                    ? null
+                                    : _send,
+                                icon: const Icon(Icons.arrow_upward_rounded),
+                              ),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ]),
           ),
         ),
       ],

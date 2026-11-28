@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -648,5 +649,28 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     repo.dispose();
     await tester.pump(const Duration(minutes: 5));
+  });
+
+  test('las fotos adjuntas llegan descritas al mensaje', () async {
+    final repo = _repo();
+    await AiSettings.instance
+        .save(provider: AiProvider.gemini, apiKey: 'AIza-prueba', model: 'm');
+    final api = _FakeApi([
+      (
+        200,
+        _model([
+          {'text': 'Es un gato.'}
+        ])
+      ),
+    ]);
+    final s = AiSession(repo, transport: api.call)
+      ..readPhoto = (b, mime, prompt) async => 'Un gato naranja';
+    await s.send('', photos: [
+      Uint8List.fromList([0x89, 0x50, 0x4E, 0x47])
+    ]);
+    expect(s.messages.first.text, contains('📷'));
+    expect(jsonEncode(api.sent.single), contains('Un gato naranja'));
+    expect(s.messages.last.text, 'Es un gato.');
+    repo.dispose();
   });
 }

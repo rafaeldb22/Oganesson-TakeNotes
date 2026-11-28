@@ -187,6 +187,7 @@ class _NotesHomeState extends State<NotesHome> {
     SmartGroups.instance.addListener(_onGroups);
     _widgetSub = WidgetBridge.clicks.listen(_onWidgetUri);
     // Al pulsar un aviso: abrir la nota o marcarla como hecha.
+    Reminders.instance.folderOf = repo.folderById;
     Reminders.instance.attach(
       onOpen: (id) => _whenLoaded(() {
         if (mounted && repo.byId(id)?.deleted == false) _open(id);
@@ -1318,17 +1319,20 @@ class _NotesHomeState extends State<NotesHome> {
     _prevKnownIds = known;
     final pinned = all.where((n) => n.pinned).toList();
     final others = all.where((n) => !n.pinned).toList();
-    final shownFolders = {
-      for (final f in repo.folders)
-        if (q.isNotEmpty || _openFolders.contains(f.id)) f.id
-    };
     final anyFolder = {for (final f in repo.folders) f.id};
+    Iterable<String> walk(Folder f) sync* {
+      if (q.isEmpty && !_openFolders.contains(f.id)) return;
+      for (final c in repo.childrenOf(f.id)) {
+        yield* walk(c);
+      }
+      for (final n in others) {
+        if (n.folderId == f.id) yield n.id;
+      }
+    }
+
     _order = [
       for (final n in pinned) n.id,
-      for (final f in repo.folders)
-        if (shownFolders.contains(f.id))
-          for (final n in others)
-            if (n.folderId == f.id) n.id,
+      for (final f in repo.childrenOf(null)) ...walk(f),
       for (final n in others)
         if (n.folderId == null || !anyFolder.contains(n.folderId)) n.id,
     ];
@@ -1399,33 +1403,36 @@ class _NotesHomeState extends State<NotesHome> {
                 ),
               for (final e in _groupsOf(others).entries)
                 ..._section(context, e.key, e.value, wide, () => index++),
-            ] else
-              for (final f in folders)
-                if (q.isEmpty || others.any((n) => n.folderId == f.id))
-                  Builder(
-                    key: ValueKey('carpeta-${f.id}'),
-                    builder: (context) {
-                      final inFolder =
-                          others.where((n) => n.folderId == f.id).toList();
-                      final expanded =
-                          q.isNotEmpty || _openFolders.contains(f.id);
-                      return FolderGroup(
-                        folder: f,
-                        expanded: expanded,
-                        onToggle: () => _toggleFolder(f.id),
-                        onNewNote: () {
-                          if (!_openFolders.contains(f.id)) _toggleFolder(f.id);
-                          _newNote(folderId: f.id);
-                        },
-                        onOptions: (at) => _folderOptions(f, at),
-                        onDropNote: (id) => _dropInto(id, folderId: f.id),
-                        child: inFolder.isEmpty
-                            ? null
-                            : _tilesCard(
-                                context, inFolder, wide, () => index++),
-                      );
-                    },
+            ] else ...[
+              for (final f in repo.childrenOf(null))
+                if (q.isEmpty || _folderHasMatches(f, others))
+                  _folderNode(f, others, q, wide, () => index++),
+              // Soltar una carpeta aquí: la saca arriba del todo.
+              if (folders.isNotEmpty)
+                DragTarget<FolderDrag>(
+                  key: const ValueKey('carpeta-a-raiz'),
+                  onAcceptWithDetails: (d) =>
+                      repo.moveFolder(d.data.id, parentId: null),
+                  builder: (context, cand, __) => AnimatedContainer(
+                    duration: Anim.fast,
+                    height: cand.isEmpty ? 8 : 34,
+                    margin: const EdgeInsets.symmetric(vertical: 2),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: cand.isEmpty
+                          ? Colors.transparent
+                          : Palette.accent(context).withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: cand.isEmpty
+                        ? null
+                        : Text(tr('Soltar aquí: fuera de carpetas'),
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                color: Palette.accent(context))),
                   ),
+                ),
+            ],
             if (loose.isNotEmpty && _sort != 'tipo')
               ..._section(
                   context,
@@ -1973,10 +1980,121 @@ class _NotesHomeState extends State<NotesHome> {
   }
 
   /// Opciones de una carpeta (clic derecho o pulsación larga).
+  /// ¿La carpeta o alguna subcarpeta tiene notas de la búsqueda?
+  bool _folderHasMatches(Folder f, List<Note> others) =>
+      others.any((n) => n.folderId == f.id) ||
+      repo.childrenOf(f.id).any((c) => _folderHasMatches(c, others));
+
+  /// Una carpeta con sus subcarpetas (sangradas dentro) y sus notas.
+  Widget _folderNode(Folder f, List<Note> others, String q, bool wide,
+      int Function() nextIndex) {
+    final inFolder = others.where((n) => n.folderId == f.id).toList();
+    final expanded = q.isNotEmpty || _openFolders.contains(f.id);
+    final subs = [
+      for (final c in repo.childrenOf(f.id))
+        if (q.isEmpty || _folderHasMatches(c, others)) c
+    ];
+    return FolderGroup(
+      key: ValueKey('carpeta-${f.id}'),
+      folder: f,
+      expanded: expanded,
+      onToggle: () => _toggleFolder(f.id),
+      onNewNote: () {
+        if (!_openFolders.contains(f.id)) _toggleFolder(f.id);
+        _newNote(folderId: f.id);
+      },
+      onOptions: (at) => _folderOptions(f, at),
+      onDropNote: (id) => _dropInto(id, folderId: f.id),
+      canAcceptFolder: (id) => !repo.folderInside(f.id, id),
+      onDropFolder: (id, where) {
+        final ok = switch (where) {
+          FolderDrop.inside => repo.moveFolder(id, parentId: f.id),
+          FolderDrop.before =>
+            repo.moveFolder(id, parentId: f.parentId, beforeId: f.id),
+          FolderDrop.after => () {
+              final sibs = repo.childrenOf(f.parentId);
+              final i = sibs.indexWhere((s) => s.id == f.id);
+              final next = i >= 0 && i + 1 < sibs.length ? sibs[i + 1] : null;
+              return repo.moveFolder(id,
+                  parentId: f.parentId,
+                  beforeId: next?.id == id ? null : next?.id);
+            }(),
+        };
+        if (ok && where == FolderDrop.inside && !_openFolders.contains(f.id)) {
+          _toggleFolder(f.id);
+        }
+      },
+      child: subs.isEmpty && inFolder.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final c in subs)
+                  _folderNode(c, others, q, wide, nextIndex),
+                if (inFolder.isNotEmpty)
+                  Padding(
+                    padding: EdgeInsets.only(top: subs.isEmpty ? 0 : 6),
+                    child: _tilesCard(context, inFolder, wide, nextIndex),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  /// Elegir dónde mover una carpeta (arriba del todo u otra carpeta).
+  Future<void> _moveFolderPicker(Folder f) async {
+    final options = [
+      for (final o in repo.folders)
+        if (!repo.folderInside(o.id, f.id) && o.id != f.parentId) o
+    ];
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 480),
+      builder: (ctx) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(trf('Mover «{0}» a…', [f.name]),
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          ),
+          if (f.parentId != null)
+            ListTile(
+              leading: const Icon(Icons.vertical_align_top_rounded),
+              title: Text(tr('Fuera de carpetas')),
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+          for (final o in options)
+            ListTile(
+              leading: Icon(Icons.folder_rounded,
+                  color: o.color == null ? null : Color(o.color!)),
+              title: Text(o.name),
+              onTap: () => Navigator.pop(ctx, o.id),
+            ),
+        ]),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    repo.moveFolder(f.id, parentId: picked.isEmpty ? null : picked);
+    if (picked.isNotEmpty && !_openFolders.contains(picked)) {
+      _toggleFolder(picked);
+    }
+  }
+
   Future<void> _folderOptions(Folder f, Offset? at) async {
+    final parent = f.parentId == null ? null : repo.folderById(f.parentId!);
     final entries = [
       MenuEntry('new', Icons.note_add_outlined, tr('Nueva nota aquí')),
+      MenuEntry(
+          'sub', Icons.create_new_folder_outlined, tr('Nueva subcarpeta')),
       MenuEntry('edit', Icons.edit_outlined, tr('Editar carpeta')),
+      MenuEntry('move', Icons.drive_file_move_outline, tr('Mover a…')),
+      if (parent != null)
+        MenuEntry('out', Icons.vertical_align_top_rounded,
+            trf('Sacar de «{0}»', [parent.name])),
     ];
     String? choice;
     if (at != null) {
@@ -2005,6 +2123,15 @@ class _NotesHomeState extends State<NotesHome> {
       _newNote(folderId: f.id);
     } else if (choice == 'edit') {
       await editFolderDialog(context, repo, folder: f);
+    } else if (choice == 'sub') {
+      final sub = await editFolderDialog(context, repo, parentId: f.id);
+      if (sub != null && !_openFolders.contains(f.id)) _toggleFolder(f.id);
+    } else if (choice == 'move') {
+      await _moveFolderPicker(f);
+    } else if (choice == 'out') {
+      repo.moveFolder(f.id,
+          parentId: repo.folderById(f.parentId!)?.parentId,
+          beforeId: f.parentId);
     }
   }
 
