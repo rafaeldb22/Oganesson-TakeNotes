@@ -1,4 +1,10 @@
+import 'dart:async';
 import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart';
+import 'package:window_manager/window_manager.dart';
+import '../data/reminders.dart';
+import 'anim.dart' show resumeTicks;
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -27,10 +33,47 @@ String webUrl(String link) {
 /// Comprobación silenciosa al arrancar: solo muestra algo si hay versión nueva.
 Future<void> checkForUpdatesOnStart(BuildContext context) async {
   await Future<void>.delayed(const Duration(seconds: 4));
-  final release = await Updater.instance.check();
-  if (release != null && context.mounted) {
-    await showUpdateDialog(context, release);
+  if (!context.mounted) return;
+  await _checkQuietly(context);
+  // En el PC la app se queda días en la bandeja: se vuelve a mirar cada
+  // pocas horas, igual que el móvil al abrirse.
+  if (!kIsWeb &&
+      Platform.isWindows &&
+      !Platform.environment.containsKey('FLUTTER_TEST')) {
+    _updateTimer?.cancel();
+    _updateTimer = Timer.periodic(const Duration(hours: 3), (_) {
+      if (context.mounted) unawaited(_checkQuietly(context));
+    });
+    // Al abrir la ventana desde la bandeja, la que se avisó con ella oculta.
+    if (_onResume != null) resumeTicks.removeListener(_onResume!);
+    _onResume = () {
+      final r = _pending;
+      _pending = null;
+      if (r != null && context.mounted) unawaited(showUpdateDialog(context, r));
+    };
+    resumeTicks.addListener(_onResume!);
   }
+}
+
+Timer? _updateTimer;
+String? _announced;
+AppRelease? _pending;
+VoidCallback? _onResume;
+
+Future<void> _checkQuietly(BuildContext context) async {
+  final release = await Updater.instance.check();
+  if (release == null || !context.mounted) return;
+  if (_announced == release.version) return; // ya avisada en esta sesión
+  _announced = release.version;
+  // Con la ventana oculta en la bandeja, un aviso de Windows.
+  if (!kIsWeb && Platform.isWindows && !await windowManager.isVisible()) {
+    await Reminders.instance.notify(
+        trf('Oganesson {0} disponible', [release.version]),
+        tr('Abre Oganesson para actualizar.'));
+    _pending = release;
+    return;
+  }
+  if (context.mounted) await showUpdateDialog(context, release);
 }
 
 /// Comprobación desde el menú: informa también si ya está al día o si falla.

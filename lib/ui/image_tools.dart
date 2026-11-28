@@ -20,6 +20,10 @@ import 'theme.dart';
 /// no debe seleccionar texto a la vez.
 final mediaDragActive = ValueNotifier<bool>(false);
 
+/// true mientras se selecciona texto arrastrando con el ratón: lo que no
+/// hace falta en cada movimiento (la barra de formato) espera a soltar.
+final textDragActive = ValueNotifier<bool>(false);
+
 class ImageMovePayload {
   const ImageMovePayload(this.src, this.offsetOf, {this.embed});
   final String src;

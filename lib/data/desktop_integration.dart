@@ -251,6 +251,16 @@ class DesktopIntegration with WindowListener, TrayListener {
     _capturing = true;
     _wasVisible =
         await windowManager.isVisible() && !await windowManager.isMinimized();
+    // Ya estás en Oganesson: la nota rápida sale encima de la app, sin
+    // esconderla ni cambiar la ventana.
+    if (_wasVisible && widgetMode.value == null) {
+      captureInline = true;
+      _capture.add(null);
+      await windowManager.focus();
+      return;
+    }
+    captureInline = false;
+    captureWindow.value = true;
     _wasMaximized = await windowManager.isMaximized();
     if (await windowManager.isMinimized()) await windowManager.restore();
     if (_wasMaximized) await windowManager.unmaximize();
@@ -272,6 +282,12 @@ class DesktopIntegration with WindowListener, TrayListener {
 
   /// Widget de escritorio activo ('tareas', 'calendario'…) o null.
   final widgetMode = ValueNotifier<String?>(null);
+
+  /// La nota rápida sale encima de la app abierta (no en su ventanita).
+  bool captureInline = false;
+
+  /// La ventana es ahora la ventanita de la nota rápida (sin el pomodoro).
+  final captureWindow = ValueNotifier<bool>(false);
 
   /// El widget que se queda en el escritorio: al cerrar la app (o al
   /// encender el PC) vuelve a salir. null = ninguno.
@@ -392,6 +408,11 @@ class DesktopIntegration with WindowListener, TrayListener {
   Future<void> endCapture({bool keepOpen = false}) async {
     if (!_capturing) return;
     _capturing = false;
+    if (captureInline) {
+      captureInline = false;
+      return;
+    }
+    captureWindow.value = false;
     await _fade(1, 0);
     await windowManager.setAlwaysOnTop(false);
     await windowManager.setMinimumSize(const Size(760, 540));

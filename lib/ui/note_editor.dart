@@ -8,7 +8,6 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_quill/flutter_quill.dart';
-import 'package:flutter_quill/quill_delta.dart' show Delta;
 // ignore: implementation_imports
 import 'package:flutter_quill/src/editor/widgets/text/text_selection.dart'
     show DragTextSelection;
@@ -556,14 +555,29 @@ class _NoteEditorState extends State<NoteEditor> {
   /// El último contenido visto: si el Delta es el mismo (solo se movió el
   /// cursor o la selección) no se convierte a JSON. Antes se codificaba la
   /// nota entera en cada movimiento de la selección y daba microcortes.
-  Delta? _seenDelta;
+  Document? _seenDoc;
+  int _seenVersion = -1;
+  int _docVersion = 0;
+  StreamSubscription<DocChange>? _docSub;
 
   void _onEdit() {
     if (_applyingRemote || _closing || _board != null) return;
-    final delta = _ctrl.document.toDelta();
-    if (delta == _seenDelta) return;
-    _seenDelta = delta;
-    final rich = jsonEncode(delta.toJson());
+    final doc = _ctrl.document;
+    if (!identical(doc, _seenDoc)) {
+      // Documento nuevo (cambio remoto, otra nota): se escucha el suyo.
+      _seenDoc = doc;
+      unawaited(_docSub?.cancel());
+      // Llega en una microtarea, después del aviso del controlador: aquí se
+      // guarda el cambio.
+      _docSub = doc.changes.listen((_) {
+        _docVersion++;
+        _onEdit();
+      });
+      _docVersion++;
+    }
+    if (_docVersion == _seenVersion) return; // solo se movió el cursor
+    _seenVersion = _docVersion;
+    final rich = jsonEncode(doc.toDelta().toJson());
     if (rich == _lastSaved) return; // solo cambió el cursor
     _lastSaved = rich;
     _lastTyped = DateTime.now();
@@ -690,6 +704,7 @@ class _NoteEditorState extends State<NoteEditor> {
     if (!_mouseDown || e.buttons & kPrimaryMouseButton == 0) return;
     if (mediaDragActive.value) return;
     _edgePointer = e.position;
+    textDragActive.value = true;
     // Seleccionando: el scroll solo lo mueve este bucle.
     _scroll.holdAnimations = true;
     if (_edgeRunning) return;
@@ -758,6 +773,7 @@ class _NoteEditorState extends State<NoteEditor> {
 
   void _stopEdgeScroll() {
     _mouseDown = false;
+    textDragActive.value = false;
     _scroll.holdAnimations = false;
     _edgeRunning = false;
   }
@@ -855,6 +871,8 @@ class _NoteEditorState extends State<NoteEditor> {
     _edgeRunning = false;
     themeSettings.removeListener(_onTheme);
     mediaDragActive.removeListener(_onMediaDrag);
+    unawaited(_docSub?.cancel());
+    textDragActive.value = false;
     if (_titleSave?.isActive ?? false) {
       _titleSave!.cancel();
       _renameFromBoard();

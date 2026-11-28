@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 
 import 'anim.dart';
+import 'image_tools.dart' show textDragActive;
 import 'theme.dart';
 import 'whiteboard.dart';
 import 'i18n.dart';
@@ -67,19 +71,26 @@ class EditorToolbar extends StatelessWidget {
   static String _hex(Color c) =>
       '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
 
+  /// Estilo de la selección, calculado una vez por reconstrucción: antes se
+  /// pedía ~20 veces (una por botón) y cada vez recorre toda la selección,
+  /// lo que daba tirones al seleccionar texto largo.
+  static Map<String, Attribute>? _buildAttrs;
+
   Map<String, Attribute> get _attrs =>
-      controller.getSelectionStyle().attributes;
+      _buildAttrs ?? controller.getSelectionStyle().attributes;
 
   bool _has(Attribute a) => _attrs.containsKey(a.key);
 
   Object? _value(String key) => _attrs[key]?.value;
 
   void _toggle(Attribute a) {
-    controller.formatSelection(_has(a) ? Attribute.clone(a, null) : a);
+    final on = controller.getSelectionStyle().attributes.containsKey(a.key);
+    controller.formatSelection(on ? Attribute.clone(a, null) : a);
   }
 
   void _toggleBlock(String key, Attribute a) {
-    final active = _value(key) == a.value;
+    final active =
+        controller.getSelectionStyle().attributes[key]?.value == a.value;
     controller.formatSelection(active ? Attribute.clone(a, null) : a);
   }
 
@@ -106,9 +117,10 @@ class EditorToolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) {
+    return QuietSelectionBuilder(
+      controller: controller,
+      builder: (context) {
+        _buildAttrs = controller.getSelectionStyle().attributes;
         final header = _value(Attribute.header.key) as int?;
         final list = _value(Attribute.list.key);
         final color = _value(Attribute.color.key) as String?;
@@ -314,6 +326,64 @@ class EditorToolbar extends StatelessWidget {
       },
     );
   }
+}
+
+/// Reconstruye con los cambios del editor, pero no mientras se arrastra una
+/// selección con el ratón (entonces solo al soltar): así seleccionar va
+/// fluido aunque la barra tenga muchos botones.
+class QuietSelectionBuilder extends StatefulWidget {
+  const QuietSelectionBuilder(
+      {super.key, required this.controller, required this.builder});
+  final QuillController controller;
+  final WidgetBuilder builder;
+
+  @override
+  State<QuietSelectionBuilder> createState() => _QuietSelectionBuilderState();
+}
+
+class _QuietSelectionBuilderState extends State<QuietSelectionBuilder> {
+  bool _pending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_changed);
+    textDragActive.addListener(_dragChanged);
+  }
+
+  @override
+  void didUpdateWidget(QuietSelectionBuilder old) {
+    super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller.removeListener(_changed);
+      widget.controller.addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_changed);
+    textDragActive.removeListener(_dragChanged);
+    super.dispose();
+  }
+
+  void _changed() {
+    if (textDragActive.value) {
+      _pending = true;
+    } else if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _dragChanged() {
+    if (!textDragActive.value && _pending && mounted) {
+      _pending = false;
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context);
 }
 
 /// Barra del modo pizarra: deshacer, herramientas con sus colores y tamaños a
@@ -957,32 +1027,188 @@ class _FontMenu extends StatelessWidget {
   final String? current;
   final void Function(String? id) onSelect;
 
+  Future<void> _open(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox;
+    final at = box.localToGlobal(Offset.zero);
+    final size = box.size;
+    final screen = MediaQuery.sizeOf(context);
+    const width = 336.0;
+    final left = (at.dx + size.width / 2 - width / 2)
+        .clamp(8.0, math.max(8.0, screen.width - width - 8))
+        .toDouble();
+    // Debajo del botón si cabe; si no, encima.
+    final below = at.dy + size.height + 360 < screen.height;
+    final v = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: tr('Cerrar'),
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (_, __, ___) => Stack(children: [
+        Positioned(
+          left: left,
+          top: below ? at.dy + size.height + 6 : null,
+          bottom: below ? null : screen.height - at.dy + 6,
+          width: width,
+          child: _FontGrid(current: current ?? 'sistema'),
+        ),
+      ]),
+      transitionBuilder: (_, a, __, child) {
+        final c = CurvedAnimation(
+            parent: a, curve: Curves.easeOutCubic, reverseCurve: Curves.easeIn);
+        return FadeTransition(
+          opacity: c,
+          child: ScaleTransition(
+            scale: Tween(begin: 0.94, end: 1.0).animate(c),
+            alignment: below ? Alignment.topCenter : Alignment.bottomCenter,
+            child: child,
+          ),
+        );
+      },
+    );
+    if (v != null) onSelect(v == 'sistema' ? null : v);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    return PopupMenuButton<String>(
-      tooltip: tr('Fuente'),
-      icon: Icon(Icons.font_download_outlined,
-          size: 21, color: current == null ? null : p.accent),
-      onSelected: (v) => onSelect(v == 'sistema' ? null : v),
-      itemBuilder: (_) => [
-        for (final f in appFonts)
-          PopupMenuItem(
-            value: f.id,
-            height: 40,
-            child: Row(children: [
-              SizedBox(
-                width: 22,
-                child: (current ?? 'sistema') == f.id
-                    ? Icon(Icons.check_rounded, size: 18, color: p.accent)
-                    : null,
+    return Builder(
+      builder: (context) => IconButton(
+        tooltip: tr('Fuente'),
+        onPressed: () => _open(context),
+        icon: Icon(Icons.font_download_outlined,
+            size: 21, color: current == null ? null : p.accent),
+      ),
+    );
+  }
+}
+
+/// Las fuentes en una cuadrícula compacta: cada una se ve con su letra.
+class _FontGrid extends StatelessWidget {
+  const _FontGrid({required this.current});
+  final String current;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final fonts = appFonts;
+    return Material(
+      color: p.card,
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: p.separator)),
+      shadowColor: Colors.black26,
+      child: Container(
+        constraints: const BoxConstraints(maxHeight: 340),
+        decoration: BoxDecoration(boxShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: 0.10),
+              blurRadius: 24,
+              offset: const Offset(0, 10)),
+        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(tr('Fuente'),
+                  style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: p.secondary)),
+            ),
+            Flexible(
+              child: GridView.builder(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                  childAspectRatio: 1.45,
+                ),
+                itemCount: fonts.length,
+                itemBuilder: (context, i) {
+                  final f = fonts[i];
+                  final on = f.id == current;
+                  return _FontTile(
+                    font: f,
+                    selected: on,
+                    onTap: () => Navigator.of(context).pop(f.id),
+                  )
+                      .animate(delay: (14 * i).ms)
+                      .fadeIn(duration: const Duration(milliseconds: 200))
+                      .scale(
+                          begin: const Offset(0.9, 0.9),
+                          curve: Curves.easeOutCubic,
+                          duration: const Duration(milliseconds: 260));
+                },
               ),
-              const SizedBox(width: 6),
-              Text(f.id == 'sistema' ? tr('Por defecto') : tr(f.name),
-                  style: fontStyleOf(f).copyWith(fontSize: 16)),
-            ]),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FontTile extends StatefulWidget {
+  const _FontTile(
+      {required this.font, required this.selected, required this.onTap});
+  final AppFont font;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_FontTile> createState() => _FontTileState();
+}
+
+class _FontTileState extends State<_FontTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final f = widget.font;
+    final on = widget.selected;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            color: on
+                ? p.accent.withValues(alpha: 0.14)
+                : (_hover ? p.hover : p.background),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+                color: on ? p.accent : Colors.transparent, width: 1.5),
           ),
-      ],
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text('Aa',
+                  style: fontStyleOf(f).copyWith(
+                      fontSize: 22, height: 1.1, color: on ? p.accent : null)),
+              const SizedBox(height: 2),
+              Text(f.id == 'sistema' ? tr('Por defecto') : tr(f.name),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 10.5,
+                      color: on ? p.accent : p.secondary,
+                      fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

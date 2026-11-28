@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/desktop_integration.dart';
 import '../data/notes_repository.dart';
 import '../data/reminders.dart';
 import '../models/note.dart';
@@ -82,6 +83,29 @@ class Pomodoro extends ChangeNotifier {
   Timer? _timer;
 
   bool get running => _endsAt != null;
+  DateTime? get endsAt => _endsAt;
+
+  /// Estado que llega de otro dispositivo (ver PomodoroSync).
+  void applyRemote({
+    required bool active,
+    required PomodoroPhase phase,
+    required int rounds,
+    required DateTime? endsAt,
+    required Duration left,
+  }) {
+    _timer?.cancel();
+    this.active = active;
+    this.phase = phase;
+    this.rounds = rounds;
+    _endsAt = endsAt;
+    this.left = endsAt == null ? left : endsAt.difference(DateTime.now());
+    if (endsAt != null) {
+      _timer =
+          Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
+    }
+    notifyListeners();
+  }
+
   Duration get total => Duration(
       minutes: phase == PomodoroPhase.focus
           ? focusMinutes
@@ -290,9 +314,7 @@ class _PomodoroTomatoState extends State<PomodoroTomato> {
     return ListenableBuilder(
       listenable: pomo,
       builder: (context, _) {
-        final p = Palette.of(context);
-        final colors =
-            TomatoColors.of(p.accent, rest: pomo.phase != PomodoroPhase.focus);
+        const colors = TomatoColors.original;
         final visible = pomo.active || widget.alwaysVisible;
         // Sin Tooltip: el tomate está por encima del Navigator (sin Overlay)
         // y un Tooltip ahí rompía la pantalla entera al pasar el ratón.
@@ -322,6 +344,8 @@ class _PomodoroTomatoState extends State<PomodoroTomato> {
                             alignment: const Alignment(0, 0.16),
                             child: Text(_mmss(pomo.left),
                                 style: TextStyle(
+                                    decoration: TextDecoration.none,
+                                    fontFamily: 'Roboto',
                                     color: colors.digits,
                                     fontSize: 19,
                                     height: 1,
@@ -346,8 +370,14 @@ class _PomodoroTomatoState extends State<PomodoroTomato> {
 /// su familia (el tono del acento hecho "tomate", hojas en un tono vecino,
 /// pantalla crema y números oscuros de ese mismo tono).
 class TomatoColors {
-  const TomatoColors(this.body, this.leaf, this.screen, this.digits);
-  final Color body, leaf, screen, digits;
+  const TomatoColors(this.body, this.leaf, this.screen, this.digits,
+      [this.border = const Color(0xFF7A2A1F)]);
+  final Color body, leaf, screen, digits, border;
+
+  /// Los colores de la imagen de referencia: tomate rojo, hojas verdes,
+  /// pantalla crema y números marrón oscuro, con un borde fino.
+  static const original = TomatoColors(Color(0xFFE5533D), Color(0xFF4E9F4F),
+      Color(0xFFFFF3DC), Color(0xFF4A2618), Color(0xFF8E2F21));
 
   factory TomatoColors.of(Color accent, {bool rest = false}) {
     final h = HSLColor.fromColor(accent).hue;
@@ -383,36 +413,52 @@ class _Tomato extends CustomPainter {
       ..cubicTo(w * 0.24, h * 0.93, w * 0.04, h * 0.80, w * 0.05, h * 0.56)
       ..cubicTo(w * 0.06, h * 0.32, w * 0.30, h * 0.23, w * 0.50, h * 0.27)
       ..close();
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.022
+      ..strokeJoin = StrokeJoin.round
+      ..color = c.border;
     canvas.drawPath(body, Paint()..color = c.body);
+    canvas.drawPath(body, line);
     // Hojas: dos gotas que salen del rabito hacia arriba.
-    final leaf = Paint()..color = c.leaf;
+    final leafLine = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.018
+      ..strokeJoin = StrokeJoin.round
+      ..color = Color.lerp(c.leaf, Colors.black, 0.45)!;
+    final leafFill = Paint()..color = c.leaf;
     final base = Offset(w * 0.50, h * 0.28);
-    canvas.drawPath(
-        Path()
-          ..moveTo(base.dx, base.dy)
-          ..cubicTo(w * 0.42, h * 0.28, w * 0.29, h * 0.26, w * 0.25, h * 0.17)
-          ..cubicTo(w * 0.23, h * 0.11, w * 0.28, h * 0.09, w * 0.35, h * 0.09)
-          ..cubicTo(w * 0.46, h * 0.10, w * 0.50, h * 0.18, base.dx, base.dy)
-          ..close(),
-        leaf);
-    canvas.drawPath(
-        Path()
-          ..moveTo(base.dx, base.dy)
-          ..cubicTo(w * 0.51, h * 0.16, w * 0.57, h * 0.07, w * 0.68, h * 0.07)
-          ..cubicTo(w * 0.75, h * 0.07, w * 0.76, h * 0.10, w * 0.74, h * 0.14)
-          ..cubicTo(w * 0.68, h * 0.25, w * 0.57, h * 0.25, base.dx, base.dy)
-          ..close(),
-        leaf);
-    canvas.drawCircle(base + Offset(0, h * 0.01), w * 0.022, leaf);
+    void leaf(Path path) {
+      canvas.drawPath(path, leafFill);
+      canvas.drawPath(path, leafLine);
+    }
+
+    leaf(Path()
+      ..moveTo(base.dx, base.dy)
+      ..cubicTo(w * 0.42, h * 0.28, w * 0.29, h * 0.26, w * 0.25, h * 0.17)
+      ..cubicTo(w * 0.23, h * 0.11, w * 0.28, h * 0.09, w * 0.35, h * 0.09)
+      ..cubicTo(w * 0.46, h * 0.10, w * 0.50, h * 0.18, base.dx, base.dy)
+      ..close());
+    leaf(Path()
+      ..moveTo(base.dx, base.dy)
+      ..cubicTo(w * 0.51, h * 0.16, w * 0.57, h * 0.07, w * 0.68, h * 0.07)
+      ..cubicTo(w * 0.75, h * 0.07, w * 0.76, h * 0.10, w * 0.74, h * 0.14)
+      ..cubicTo(w * 0.68, h * 0.25, w * 0.57, h * 0.25, base.dx, base.dy)
+      ..close());
+    canvas.drawCircle(base + Offset(0, h * 0.01), w * 0.024, leafFill);
     // Pantalla.
+    final screen = RRect.fromRectAndRadius(
+        Rect.fromCenter(
+            center: Offset(w * 0.50, h * 0.58),
+            width: w * 0.58,
+            height: h * 0.24),
+        Radius.circular(w * 0.08));
+    canvas.drawRRect(screen, Paint()..color = c.screen);
     canvas.drawRRect(
-        RRect.fromRectAndRadius(
-            Rect.fromCenter(
-                center: Offset(w * 0.50, h * 0.58),
-                width: w * 0.58,
-                height: h * 0.24),
-            Radius.circular(w * 0.08)),
-        Paint()..color = c.screen);
+        screen,
+        line
+          ..strokeWidth = w * 0.014
+          ..color = c.border.withValues(alpha: 0.55));
   }
 
   @override
@@ -425,14 +471,129 @@ String _mmss(Duration d) {
   return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
 }
 
-Future<void> showPomodoro(BuildContext context) => showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      constraints: BoxConstraints(
-          maxWidth: 440, maxHeight: MediaQuery.sizeOf(context).height * 0.9),
-      builder: (_) => const _PomodoroSheet(),
+/// El menú flotante del pomodoro: abierto o cerrado. Tocar el tomate (o la
+/// opción del menú) lo abre y, si ya estaba abierto, lo cierra.
+final pomodoroPanel = ValueNotifier<bool>(false);
+
+Future<void> showPomodoro(BuildContext context) async =>
+    pomodoroPanel.value = !pomodoroPanel.value;
+
+/// Capa por encima de todas las pantallas con el tomate y su menú flotante.
+/// Tiene su propio Overlay (para los tooltips) y Material (sin él los textos
+/// salían con el subrayado amarillo de depuración).
+class PomodoroLayer extends StatefulWidget {
+  const PomodoroLayer({super.key});
+
+  @override
+  State<PomodoroLayer> createState() => _PomodoroLayerState();
+}
+
+class _PomodoroLayerState extends State<PomodoroLayer> {
+  late final _entry = OverlayEntry(builder: (_) => const _PomodoroStack());
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        // En la ventanita de la nota rápida no sale el pomodoro.
+        valueListenable: DesktopIntegration.instance.captureWindow,
+        builder: (_, capturing, child) =>
+            Offstage(offstage: capturing, child: child),
+        child: Overlay(initialEntries: [_entry]),
+      );
+}
+
+class _PomodoroStack extends StatelessWidget {
+  const _PomodoroStack();
+
+  @override
+  Widget build(BuildContext context) {
+    final pomo = Pomodoro.instance;
+    return Material(
+      type: MaterialType.transparency,
+      child: ValueListenableBuilder<bool>(
+        valueListenable: pomodoroPanel,
+        builder: (context, open, _) => ListenableBuilder(
+          listenable: pomo,
+          builder: (context, _) {
+            final narrow = MediaQuery.sizeOf(context).width < 420;
+            return Stack(children: [
+              // Tocar fuera lo cierra.
+              if (open)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => pomodoroPanel.value = false,
+                  ),
+                ),
+              Positioned(
+                right: narrow ? 12 : 18,
+                left: narrow ? 12 : null,
+                bottom: pomo.active ? 146 : 18,
+                child: SafeArea(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 320),
+                    reverseDuration: const Duration(milliseconds: 200),
+                    switchInCurve: Curves.easeOutBack,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (c, a) => FadeTransition(
+                      opacity: CurvedAnimation(
+                          parent: a, curve: const Interval(0, 0.6)),
+                      child: ScaleTransition(
+                        scale: Tween(begin: 0.82, end: 1.0).animate(a),
+                        alignment: Alignment.bottomRight,
+                        child: c,
+                      ),
+                    ),
+                    child: !open
+                        ? const SizedBox.shrink(key: ValueKey('cerrado'))
+                        : const _PomodoroPanel(key: ValueKey('abierto')),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 18,
+                bottom: 18,
+                child: SafeArea(
+                  child: PomodoroTomato(
+                      onTap: () => pomodoroPanel.value = !pomodoroPanel.value),
+                ),
+              ),
+            ]);
+          },
+        ),
+      ),
     );
+  }
+}
+
+class _PomodoroPanel extends StatelessWidget {
+  const _PomodoroPanel({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final h = MediaQuery.sizeOf(context).height;
+    return Container(
+      width: 330,
+      constraints: BoxConstraints(maxHeight: h - 190),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: p.separator),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withValues(alpha: 0.18),
+              blurRadius: 32,
+              offset: const Offset(0, 14)),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: DefaultTextStyle(
+        style: Theme.of(context).textTheme.bodyMedium!,
+        child: const SingleChildScrollView(child: _PomodoroSheet()),
+      ),
+    );
+  }
+}
 
 class _PomodoroSheet extends StatelessWidget {
   const _PomodoroSheet();
@@ -447,26 +608,46 @@ class _PomodoroSheet extends StatelessWidget {
         final focus = pomo.phase == PomodoroPhase.focus;
         final color = focus ? p.accent : const Color(0xFF2DD4A7);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+          padding: const EdgeInsets.fromLTRB(20, 14, 12, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(tr('Pomodoro'),
-                  style: const TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              AnimatedSwitcher(
-                duration: Anim.medium,
-                child: Text(
-                  focus ? tr('Concentración') : tr('Descanso'),
-                  key: ValueKey(focus),
-                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+              Row(children: [
+                Text(tr('Pomodoro'),
+                    style: const TextStyle(
+                        fontSize: 19, fontWeight: FontWeight.w800)),
+                const SizedBox(width: 10),
+                AnimatedSwitcher(
+                  duration: Anim.medium,
+                  child: Container(
+                    key: ValueKey(focus),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      focus ? tr('Concentración') : tr('Descanso'),
+                      style: TextStyle(
+                          color: color,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5),
+                    ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
+                const Spacer(),
+                IconButton(
+                  tooltip: tr('Cerrar'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => pomodoroPanel.value = false,
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                ),
+              ]),
+              const SizedBox(height: 10),
               SizedBox(
-                width: 210,
-                height: 210,
+                width: 176,
+                height: 176,
                 child: TweenAnimationBuilder<double>(
                   tween: Tween(end: pomo.progress),
                   duration: const Duration(milliseconds: 300),
@@ -475,7 +656,7 @@ class _PomodoroSheet extends StatelessWidget {
                     child: Center(
                       child: Text(_mmss(pomo.left),
                           style: const TextStyle(
-                              fontSize: 46,
+                              fontSize: 40,
                               fontWeight: FontWeight.w800,
                               fontFeatures: [FontFeature.tabularFigures()])),
                     ),

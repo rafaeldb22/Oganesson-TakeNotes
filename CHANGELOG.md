@@ -2,6 +2,27 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [3.18.0] — 2026-11-28
+
+### Changed
+- **Pomodoro tomato** back to the original colours (red, green leaves, cream screen) with a thin border.
+- **Floating pomodoro menu**: tapping the tomato opens a floating card; tapping again (or outside) closes
+  it. No more stacked menus.
+- **Pomodoro notification on Android** with the countdown and Pause/Skip buttons. The pomodoro is shared
+  between your devices: start it on the PC and it runs (and shows the notification) on the phone.
+- **Ctrl+Alt+N inside Oganesson** opens the quick note as a floating card over the app instead of hiding
+  it; the pomodoro no longer appears in the quick-note window.
+- **Updates on PC** are checked every 3 hours; with the window hidden you get a Windows notification.
+- **⋯ menu**: Friends is back next to Mods and Widgets; "New from template" moved next to the AI assistant.
+- **Settings → Your account**: avatar, @name (once a day), passwords and Vault options in one screen.
+- **Font menu**: compact grid with a preview of each font and smooth animation.
+- **Note graph** moves slower and at the same speed on any refresh rate.
+
+### Fixed
+- Yellow underline under the tomato digits.
+- Selection stutter: the toolbar recomputed the selection style ~20 times per mouse move; now once,
+  and not at all while dragging. Content changes are detected without copying the note.
+
 ## [3.17.0] — 2026-11-28
 
 ### Changed

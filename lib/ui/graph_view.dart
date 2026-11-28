@@ -273,7 +273,13 @@ class _GraphViewState extends State<GraphView> with TickerProviderStateMixin {
   // velocidad máxima y amortiguación (más alta = rebota más).
   static const _bounceFrom = 0.45;
   static const _bounceAlpha = 0.5;
-  static const _maxSpeed = 9.0;
+  static const _maxSpeed = 6.0;
+
+  /// Lo que avanza cada paso (más bajo = más lenta y suave). Se ajusta al
+  /// tiempo real entre fotogramas: igual de lenta a 60 Hz que a 144 Hz.
+  static const _pace = 0.5;
+  Duration _lastTick = Duration.zero;
+  double _frame = 1;
   static const _damping = 0.875;
 
   /// Retraso de cada nodo en la entrada (0 = el del centro, 1 = el último).
@@ -400,7 +406,7 @@ class _GraphViewState extends State<GraphView> with TickerProviderStateMixin {
       final h = n.id.hashCode;
       // Masa e inclinación fijas por nota (siempre las mismas para cada una).
       // Suave: cada nota se queda solo un poco atrás.
-      final lag = 0.015 + (h & 0xff) / 255 * 0.07;
+      final lag = 0.008 + (h & 0xff) / 255 * 0.04;
       final turn = (((h >> 8) & 0xff) / 255 - 0.5) * 0.9;
       final c = math.cos(turn), s = math.sin(turn);
       final v =
@@ -431,15 +437,21 @@ class _GraphViewState extends State<GraphView> with TickerProviderStateMixin {
     }
   }
 
-  void _tick(Duration _) {
+  void _tick(Duration elapsed) {
+    final dt = _lastTick == Duration.zero || elapsed < _lastTick
+        ? 16667
+        : (elapsed - _lastTick).inMicroseconds;
+    _lastTick = elapsed;
+    _frame = (dt / 16667).clamp(0.3, 2.0);
     final energy = _step();
     final count = _nodes.length;
     if ((_autoFit || !_centered) && _size != Size.zero) {
       _fit(smooth: _centered);
     }
     setState(() {});
-    if (_dragging == null && (count == 0 || energy / count < 0.002)) {
+    if (_dragging == null && (count == 0 || energy / count < 0.0008)) {
       _ticker.stop();
+      _lastTick = Duration.zero;
       _autoFit = false;
     }
   }
@@ -487,8 +499,10 @@ class _GraphViewState extends State<GraphView> with TickerProviderStateMixin {
       final v = n.vel.distance > _maxSpeed
           ? n.vel / n.vel.distance * _maxSpeed
           : n.vel;
-      n.pos += v;
-      energy += v.distanceSquared;
+      // Al colocar sin dibujar (presettle) va a paso entero.
+      final k = _ticker.isActive ? _pace * _frame : 1.0;
+      n.pos += v * k;
+      energy += (v * k).distanceSquared;
     }
     _alpha = math.max(0.02, _alpha * decay);
     _drift *= 0.97;

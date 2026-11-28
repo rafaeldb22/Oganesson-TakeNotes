@@ -12,14 +12,49 @@ import 'theme.dart';
 
 /// Ctrl+Alt+N: apuntar algo sin salir de lo que estabas haciendo. Devuelve
 /// la nota creada, o null si se cancela.
-Future<Note?> showQuickCapture(BuildContext context, NotesRepository repo) =>
+/// Con [inline] sale como tarjeta flotante encima de la app (que se sigue
+/// viendo detrás); si no, ocupa la ventanita propia.
+Future<Note?> showQuickCapture(BuildContext context, NotesRepository repo,
+        {bool inline = false}) =>
     Navigator.of(context, rootNavigator: true).push<Note>(PageRouteBuilder(
-      opaque: true,
-      transitionDuration: Anim.medium,
-      reverseTransitionDuration: Anim.fast,
-      pageBuilder: (_, __, ___) => QuickCapture(repo: repo),
-      transitionsBuilder: (_, a, __, child) =>
-          FadeTransition(opacity: a, child: child),
+      opaque: !inline,
+      barrierColor: inline ? Colors.black.withValues(alpha: 0.28) : null,
+      barrierDismissible: inline,
+      barrierLabel: tr('Cerrar'),
+      transitionDuration: const Duration(milliseconds: 320),
+      reverseTransitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (_, __, ___) => !inline
+          ? QuickCapture(repo: repo)
+          : Center(
+              child: Container(
+                width: 560,
+                height: 300,
+                margin: const EdgeInsets.all(24),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  boxShadow: [
+                    BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.25),
+                        blurRadius: 40,
+                        offset: const Offset(0, 18)),
+                  ],
+                ),
+                child: QuickCapture(repo: repo),
+              ),
+            ),
+      transitionsBuilder: (_, a, __, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+        child: !inline
+            ? child
+            : ScaleTransition(
+                scale: Tween(begin: 0.9, end: 1.0).animate(CurvedAnimation(
+                    parent: a,
+                    curve: Curves.easeOutBack,
+                    reverseCurve: Curves.easeInCubic)),
+                child: child,
+              ),
+      ),
     ));
 
 class QuickCapture extends StatefulWidget {

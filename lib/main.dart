@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'config.dart';
+import 'data/pomodoro_sync.dart';
 import 'data/desktop_integration.dart';
 import 'data/mods.dart';
 import 'data/reminders.dart';
@@ -19,7 +20,7 @@ import 'data/widget_bridge.dart';
 import 'ui/anim.dart' show ResumeFade;
 import 'ui/auth_gate.dart';
 import 'ui/desktop_widgets.dart' show DesktopWidgetView;
-import 'ui/focus_tools.dart' show PomodoroTomato, showPomodoro;
+import 'ui/focus_tools.dart' show PomodoroLayer;
 import 'ui/i18n.dart';
 import 'ui/logo.dart';
 import 'ui/theme.dart';
@@ -60,6 +61,7 @@ Future<void> main(List<String> args) async {
     unawaited(DesktopIntegration.instance.init());
   }
   unawaited(Reminders.instance.init());
+  if (!kIsWeb) PomodoroSync.instance.start();
   if (const bool.fromEnvironment('TEST_TOAST')) {
     unawaited(Reminders.instance.scheduleTest(const Duration(minutes: 1)));
   }
@@ -218,16 +220,7 @@ final appNavigator = GlobalKey<NavigatorState>();
 
 Widget _withTomato(Widget? child) => Stack(children: [
       child ?? const SizedBox(),
-      Positioned(
-        right: 18,
-        bottom: 18,
-        child: SafeArea(
-          child: PomodoroTomato(onTap: () {
-            final ctx = appNavigator.currentContext;
-            if (ctx != null) showPomodoro(ctx);
-          }),
-        ),
-      ),
+      const Positioned.fill(child: PomodoroLayer()),
     ]);
 
 class _MissingConfig extends StatelessWidget {

@@ -10,7 +10,6 @@ import 'anim.dart';
 import 'i18n.dart';
 import 'text_menu.dart';
 import 'theme.dart';
-import 'toast.dart';
 
 /// Tu @nombre y tu lista de amigos.
 Future<void> showFriendsSheet(BuildContext context, NotesRepository repo) {
@@ -93,23 +92,6 @@ class _FriendsSheetState extends State<_FriendsSheet> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  void _saveName() {
-    final v = cleanUsername(_name.text);
-    if (v == _username) return;
-    if (!validUsername(v)) {
-      setState(
-          () => _error = tr('Usa de 3 a 20 letras, números o guiones bajos.'));
-      return;
-    }
-    _run(() async {
-      final saved = await _api.setUsername(v);
-      if (!mounted) return;
-      setState(() => _username = saved);
-      showToast(context, trf('Ahora eres @{0}', [saved]),
-          icon: Icons.check_circle_outline_rounded);
-    });
   }
 
   void _onSearch(String q) {
@@ -279,31 +261,6 @@ class _FriendsSheetState extends State<_FriendsSheet> {
                       child: CircularProgressIndicator(strokeWidth: 2.5))),
             )
           else if (!AppConfig.demo) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('mi-nombre'),
-                    contextMenuBuilder: textFieldMenu,
-                    controller: _name,
-                    autocorrect: false,
-                    maxLength: 21,
-                    onSubmitted: (_) => _saveName(),
-                    decoration:
-                        _deco(tr('Tu @nombre'), Icons.alternate_email_rounded)
-                            .copyWith(counterText: ''),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Bouncy(
-                  child: FilledButton(
-                    onPressed: _busy ? null : _saveName,
-                    child: Text(tr('Guardar')),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
             TextField(
               key: const ValueKey('buscar-amigos'),
               contextMenuBuilder: textFieldMenu,

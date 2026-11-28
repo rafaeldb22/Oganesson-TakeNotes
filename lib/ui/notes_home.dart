@@ -52,6 +52,8 @@ import 'note_editor.dart';
 import 'note_image.dart' show NoteThumb;
 import 'note_tools.dart';
 import 'quick_capture.dart';
+import 'account_screen.dart';
+import '../data/pomodoro_sync.dart';
 import 'schedule_sheet.dart';
 import 'share_sheet.dart';
 import 'sort_menu.dart';
@@ -174,6 +176,9 @@ class _NotesHomeState extends State<NotesHome> {
     HardwareKeyboard.instance.addHandler(_onKey);
     activeRepo = repo;
     unawaited(GoogleCalendar.instance.attach(repo));
+    if (!AppConfig.demo && !Platform.environment.containsKey('FLUTTER_TEST')) {
+      PomodoroSync.instance.attach(repo.client, repo.userId);
+    }
     // Un widget que se quedó en el escritorio vuelve al abrir la app.
     if (!_widgetRestored) {
       _widgetRestored = true;
@@ -532,7 +537,8 @@ class _NotesHomeState extends State<NotesHome> {
     desktop.cancelCapture = () {
       if (!closed) nav.maybePop();
     };
-    final note = await showQuickCapture(context, repo);
+    final note =
+        await showQuickCapture(context, repo, inline: desktop.captureInline);
     closed = true;
     desktop.cancelCapture = null;
     await desktop.endCapture();
@@ -1718,8 +1724,6 @@ class _NotesHomeState extends State<NotesHome> {
         MenuEntry('archivadas', Icons.archive_outlined, tr('Archivadas')),
         MenuEntry('completadas', Icons.task_alt_rounded, tr('Completadas')),
         MenuEntry('papelera', Icons.delete_outline, tr('Papelera')),
-        MenuEntry('plantillas', Icons.dashboard_customize_outlined,
-            tr('Nueva desde plantilla')),
         null,
         MenuEntry('pomodoro', Icons.timer_outlined, tr('Pomodoro'),
             subtitle: Pomodoro.instance.running
@@ -1729,6 +1733,8 @@ class _NotesHomeState extends State<NotesHome> {
         null,
         MenuEntry('asistente', Icons.auto_awesome_outlined, tr('Asistente IA'),
             subtitle: tr('Con tu clave de Gemini')),
+        MenuEntry('plantillas', Icons.dashboard_customize_outlined,
+            tr('Nueva desde plantilla')),
         MenuEntry('foto-tareas', Icons.add_a_photo_outlined,
             tr('Tareas desde una foto')),
         null,
@@ -1740,11 +1746,14 @@ class _NotesHomeState extends State<NotesHome> {
           MenuEntry(
               'vault-lock', Icons.lock_outline_rounded, tr('Bloquear Vault')),
         null,
+        MenuEntry('amigos', Icons.group_outlined, tr('Amigos'),
+            subtitle: tr('Comparte notas por @nombre')),
         MenuEntry('mods', Icons.extension_outlined, tr('Mods'),
             subtitle: tr('Temas, plantillas y más de la comunidad')),
         if (desktop.supported)
           MenuEntry('widgets', Icons.widgets_outlined, tr('Widgets'),
-              subtitle: tr('Tareas, calendario o pomodoro en el escritorio')),
+              subtitle:
+                  tr('Tareas, calendario o nota fijada en el escritorio')),
         null,
         MenuEntry('coffee', Icons.coffee_outlined, tr('Invítame a un café'),
             subtitle: tr('Apoya el proyecto (open source)')),
@@ -1799,24 +1808,8 @@ class _NotesHomeState extends State<NotesHome> {
                 ? tr('Conectado')
                 : tr('Sincroniza tus tareas con Google')),
         MenuEntry.section(tr('Cuenta')),
-        MenuEntry('amigos', Icons.group_outlined, tr('Tu @nombre y amigos')),
-        MenuEntry('cuenta-pass', Icons.manage_accounts_outlined,
-            tr('Cambiar contraseña de la cuenta')),
-        if (vault.state == VaultState.locked || vault.unlocked) ...[
-          MenuEntry(
-              'vault-modo',
-              vault.usePin ? Icons.dialpad_rounded : Icons.key_rounded,
-              tr('Abrir el Vault con'),
-              subtitle: vault.usePin
-                  ? tr('PIN · toca para usar la contraseña')
-                  : tr('Contraseña · toca para usar un PIN')),
-          MenuEntry('vault-pass', Icons.password_rounded,
-              tr('Cambiar contraseña del Vault')),
-          if (vault.hasPin)
-            MenuEntry(
-                'vault-pin', Icons.pin_outlined, tr('Cambiar PIN del Vault'),
-                subtitle: tr('Con un código por correo')),
-        ],
+        MenuEntry('cuenta', Icons.account_circle_outlined, tr('Tu cuenta'),
+            subtitle: tr('Nombre, contraseñas y Vault')),
         MenuEntry.section(tr('Aplicación')),
         MenuEntry('avisos', Icons.notifications_active_outlined, tr('Avisos'),
             subtitle: tr('Cuándo recordarte tus tareas')),
@@ -1944,6 +1937,8 @@ class _NotesHomeState extends State<NotesHome> {
         await showFriendsSheet(context, repo);
       case 'cuenta-pass':
         changeAccountPassword(context);
+      case 'cuenta':
+        await openAccountScreen(context, repo, vault, _runMenuChoice);
       case 'coffee':
         openLink(context, AppConfig.coffeeUrl);
       case 'github':

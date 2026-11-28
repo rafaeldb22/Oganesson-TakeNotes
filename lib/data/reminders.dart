@@ -11,6 +11,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/note.dart';
+import 'pomodoro_sync.dart';
 
 /// Cuándo avisar de las tareas. Se guarda en cada dispositivo, igual que los
 /// avisos, que también se programan en cada uno.
@@ -209,6 +210,7 @@ class Reminders {
   static const _maxCatchUp = 5;
 
   final _plugin = FlutterLocalNotificationsPlugin();
+  FlutterLocalNotificationsPlugin get plugin => _plugin;
   bool _ready = false;
   bool _permissionAsked = false;
   bool _prefsLoaded = false;
@@ -271,7 +273,8 @@ class Reminders {
         ),
       );
       await _plugin.initialize(settings,
-          onDidReceiveNotificationResponse: _onResponse);
+          onDidReceiveNotificationResponse: _onResponse,
+          onDidReceiveBackgroundNotificationResponse: pomodoroBackgroundAction);
       _ready = true;
       // La app se abrió al pulsar un aviso.
       final launch = await _plugin.getNotificationAppLaunchDetails();
@@ -301,6 +304,11 @@ class Reminders {
   }
 
   void _onResponse(NotificationResponse r) {
+    final tapped = r.actionId ?? '';
+    if (tapped.startsWith('pomo_')) {
+      PomodoroSync.instance.handleAction(tapped);
+      return;
+    }
     final (action, id) = parseReminderResponse(r.actionId, r.payload);
     if (id == null) return;
     if (action == 'snooze') {
