@@ -40,6 +40,23 @@
   <img src="docs/screenshot-calendar.png" width="49%" alt="Note editor (Sepia light theme)">
 </p>
 
+## New in 4.0
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/pomodoro.gif" alt="The pomodoro tomato opens a floating card; pausing shows a pause badge on the tomato"><br><sub><b>Pomodoro tomato</b> — tap it to open or close its floating card; a pause badge when it's paused. On Android a notification with Pause and Skip, shared between your devices</sub></td>
+    <td align="center" width="50%"><img src="docs/folders.gif" alt="Opening nested folders and dragging one folder into another"><br><sub><b>Subfolders</b> — folders inside folders; drag them like notes to reorder or nest them</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/theme-colors.gif" alt="The note colour picker changes its six colours with each theme"><br><sub><b>Colours made for each theme</b> — every theme has its own six hand-picked note colours</sub></td>
+    <td align="center"><img src="docs/task-reminders.gif" alt="Choosing several reminders for one task: one day before, same day, one week before"><br><sub><b>Reminders per task</b> — pick several at once, like TickTick or Todoist; notifications show the folder's icon and colour</sub></td>
+  </tr>
+</table>
+
+Also new: **Your account** (profile photo, @name, passwords and Vault in one screen), **photos and files for the AI assistant** (PDF, Word, Excel, text, audio…), **desktop widgets that stay on your desktop**, a floating **Ctrl+Alt+N** quick note over the app, automatic **update checks on PC**, a compact **font picker**, smoother text selection and a calmer note network.
+
+<sub>The GIFs are recorded from the real app by `flutter test tool/record_gifs_test.dart`.</sub>
+
 ## New in 3.4
 
 <table>

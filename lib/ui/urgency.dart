@@ -82,7 +82,158 @@ List<(String, int)> get themeNoteColors {
 String? _paletteFor;
 List<(String, int)> _palette = const [];
 
+/// Los 6 colores de cada tema de serie, elegidos a mano para que combinen
+/// con él (los temas de los mods los calculan a partir de su acento).
+const _curatedNoteColors = <String, List<(String, int)>>{
+  'clasico': [
+    ('Mostaza', 0xFFD99A00),
+    ('Mandarina', 0xFFE8772E),
+    ('Tomate', 0xFFD9534F),
+    ('Oliva', 0xFF8A9A3B),
+    ('Tinta', 0xFF3D6FB6),
+    ('Ciruela', 0xFF8E5BA8),
+  ],
+  'oceano': [
+    ('Turquesa', 0xFF1F9E9E),
+    ('Marino', 0xFF1F5F99),
+    ('Cielo', 0xFF4DA3E0),
+    ('Coral', 0xFFE07A5F),
+    ('Arena', 0xFFC9A66B),
+    ('Alga', 0xFF3E8E6A),
+  ],
+  'atardecer': [
+    ('Teja', 0xFFD9553A),
+    ('Naranja', 0xFFF08A3E),
+    ('Ámbar', 0xFFE0A43A),
+    ('Rosa', 0xFFD86F8E),
+    ('Malva', 0xFF9B6BB0),
+    ('Crepúsculo', 0xFF5B6FB5),
+  ],
+  'bosque': [
+    ('Salvia', 0xFF3F7A3B),
+    ('Musgo', 0xFF6E8B3D),
+    ('Helecho', 0xFF2E8B6E),
+    ('Corteza', 0xFF8B5E3C),
+    ('Baya', 0xFFB4495C),
+    ('Lago', 0xFF3F7A9E),
+  ],
+  'galaxia': [
+    ('Lavanda', 0xFF8E72D6),
+    ('Morado', 0xFF6A4FB3),
+    ('Índigo', 0xFF4A5BD4),
+    ('Nebulosa', 0xFFC060B8),
+    ('Estrella', 0xFFE07AA8),
+    ('Cometa', 0xFF3FA7C9),
+  ],
+  'cereza': [
+    ('Cereza', 0xFFD6336C),
+    ('Frambuesa', 0xFFB5245A),
+    ('Chicle', 0xFFE86FA0),
+    ('Melocotón', 0xFFEE8A68),
+    ('Pistacho', 0xFF7FAF5A),
+    ('Lila', 0xFFA07CC9),
+  ],
+  'medianoche': [
+    ('Eléctrico', 0xFF2F6FED),
+    ('Cian', 0xFF22A6C9),
+    ('Índigo', 0xFF5B5BD6),
+    ('Violeta', 0xFF8A5CD6),
+    ('Menta', 0xFF2DB38A),
+    ('Ámbar', 0xFFE0A030),
+  ],
+  'cafe': [
+    ('Tostado', 0xFF9C6644),
+    ('Caramelo', 0xFFC9853F),
+    ('Canela', 0xFFB5603A),
+    ('Avellana', 0xFFA88B5A),
+    ('Oliva', 0xFF7A8040),
+    ('Mora', 0xFF7A4A5E),
+  ],
+  'grafito': [
+    ('Carbón', 0xFF4B4F57),
+    ('Acero', 0xFF6C737D),
+    ('Plata', 0xFF8C939C),
+    ('Niebla', 0xFFA9AEB5),
+    ('Pizarra', 0xFF5E6B80),
+    ('Humo', 0xFF7D7570),
+  ],
+  'aurora': [
+    ('Boreal', 0xFF0E9F8E),
+    ('Cian', 0xFF22B8CF),
+    ('Esmeralda', 0xFF2FB46E),
+    ('Lima', 0xFF9CCB3A),
+    ('Violeta', 0xFF7B61C9),
+    ('Azul', 0xFF3B7DD8),
+  ],
+  'sepia': [
+    ('Sepia', 0xFF9A5B2E),
+    ('Ocre', 0xFFC08A3E),
+    ('Tinta', 0xFF4F5A78),
+    ('Lacre', 0xFFA63D32),
+    ('Oliva', 0xFF7A7A3A),
+    ('Ciruela', 0xFF7A4A6A),
+  ],
+  'nordico': [
+    ('Fiordo', 0xFF4C6A92),
+    ('Escarcha', 0xFF5E9DB3),
+    ('Liquen', 0xFF8FB573),
+    ('Abeto', 0xFF6E8C7A),
+    ('Arándano', 0xFFB4637A),
+    ('Ámbar', 0xFFD0A060),
+  ],
+  'neon': [
+    ('Magenta', 0xFFD6338C),
+    ('Cian', 0xFF1FB5D6),
+    ('Lima', 0xFF8BC34A),
+    ('Violeta', 0xFF8E44E0),
+    ('Naranja', 0xFFF0782E),
+    ('Amarillo', 0xFFE5C02A),
+  ],
+  'matcha': [
+    ('Matcha', 0xFF5E8C3A),
+    ('Té verde', 0xFF8AA650),
+    ('Bambú', 0xFF3E8E5E),
+    ('Sésamo', 0xFFB89A6A),
+    ('Sakura', 0xFFD98AA0),
+    ('Azuki', 0xFF9C4A50),
+  ],
+  'rubi': [
+    ('Rubí', 0xFFA3263F),
+    ('Granate', 0xFF7E1F35),
+    ('Rosa', 0xFFE8607E),
+    ('Perla', 0xFF8A8F99),
+    ('Oro', 0xFFC49A3A),
+    ('Zafiro', 0xFF3A5A9C),
+  ],
+  'miel': [
+    ('Miel', 0xFFB7791F),
+    ('Ámbar', 0xFFE0A030),
+    ('Naranja', 0xFFD9772E),
+    ('Polen', 0xFFC9B03A),
+    ('Cera', 0xFF9C7A4A),
+    ('Lavanda', 0xFF8C7AB8),
+  ],
+  'glaciar': [
+    ('Glaciar', 0xFF2B6CB0),
+    ('Hielo', 0xFF4DA3D9),
+    ('Aguamarina', 0xFF2FA8A0),
+    ('Pizarra', 0xFF5A6B82),
+    ('Aurora', 0xFF7A6FD0),
+    ('Coral', 0xFFE07A6A),
+  ],
+  'pizarra': [
+    ('Naranja', 0xFFD9622B),
+    ('Brasa', 0xFFE8913A),
+    ('Carbón', 0xFF4A4F57),
+    ('Acero', 0xFF6C7A89),
+    ('Óxido', 0xFFA04A2E),
+    ('Azul', 0xFF3D6FA0),
+  ],
+};
+
 List<(String, int)> noteColorsFor(AppTheme t) {
+  final curated = _curatedNoteColors[t.id];
+  if (curated != null) return curated;
   final a = HSLColor.fromColor(t.light.accent);
   // Tema gris (Grafito): una gama propia de tonos sobrios.
   final grey = a.saturation < 0.15;

@@ -546,16 +546,16 @@ class _RatioChip extends StatelessWidget {
           ),
           child: AnimatedDefaultTextStyle(
             duration: Anim.medium,
-            style: TextStyle(
-              color: selected
-                  ? (ThemeData.estimateBrightnessForColor(accent) ==
-                          Brightness.dark
-                      ? Colors.white
-                      : Colors.black)
-                  : Colors.white70,
-              fontWeight: FontWeight.w700,
-              fontSize: 13.5,
-            ),
+            style: DefaultTextStyle.of(context).style.copyWith(
+                  color: selected
+                      ? (ThemeData.estimateBrightnessForColor(accent) ==
+                              Brightness.dark
+                          ? Colors.white
+                          : Colors.black)
+                      : Colors.white70,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
+                ),
             child: Text(label),
           ),
         ),

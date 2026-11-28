@@ -160,7 +160,7 @@ class Pomodoro extends ChangeNotifier {
       final minutes =
           (total - (left.isNegative ? Duration.zero : left)).inMinutes;
       if (minutes > 0) unawaited(_addMinutes(minutes));
-      if (!early) rounds++;
+      rounds++; // saltar también cuenta: los puntos avanzan
     }
     final keepRunning = running;
     _timer?.cancel();
@@ -308,6 +308,10 @@ class PomodoroTomato extends StatefulWidget {
 class _PomodoroTomatoState extends State<PomodoroTomato> {
   bool _hover = false;
 
+  /// Tamaño del tomate (el dibujo es un poco más ancho que alto, como la
+  /// imagen de referencia).
+  static const _w = 124.0, _h = 120.0;
+
   @override
   Widget build(BuildContext context) {
     final pomo = Pomodoro.instance;
@@ -316,6 +320,8 @@ class _PomodoroTomatoState extends State<PomodoroTomato> {
       builder: (context, _) {
         const colors = TomatoColors.original;
         final visible = pomo.active || widget.alwaysVisible;
+        final paused = pomo.active && !pomo.running;
+        final screen = _Tomato.screenRect(const Size(_w, _h));
         // Sin Tooltip: el tomate está por encima del Navigator (sin Overlay)
         // y un Tooltip ahí rompía la pantalla entera al pasar el ratón.
         return AnimatedSwitcher(
@@ -333,29 +339,82 @@ class _PomodoroTomatoState extends State<PomodoroTomato> {
                   child: GestureDetector(
                     onTap: widget.onTap,
                     child: AnimatedScale(
-                      duration: Anim.fast,
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutBack,
                       scale: _hover ? 1.06 : 1,
                       child: SizedBox(
-                        width: 120,
-                        height: 120,
-                        child: CustomPaint(
-                          painter: _Tomato(colors),
-                          child: Align(
-                            alignment: const Alignment(0, 0.16),
-                            child: Text(_mmss(pomo.left),
-                                style: TextStyle(
-                                    decoration: TextDecoration.none,
-                                    fontFamily: 'Roboto',
-                                    color: colors.digits,
-                                    fontSize: 19,
-                                    height: 1,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.5,
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures()
-                                    ])),
+                        width: _w,
+                        height: _h,
+                        child: Stack(clipBehavior: Clip.none, children: [
+                          // RepaintBoundary: el dibujo no se repinta cada
+                          // segundo con los números.
+                          const Positioned.fill(
+                            child: RepaintBoundary(
+                              child: CustomPaint(painter: _Tomato(colors)),
+                            ),
                           ),
-                        ),
+                          // Los números, centrados dentro de la pantalla.
+                          Positioned.fromRect(
+                            rect: screen,
+                            child: Center(
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 6),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(_mmss(pomo.left),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                          decoration: TextDecoration.none,
+                                          fontFamily: 'Roboto',
+                                          color: colors.digits,
+                                          fontSize: 21,
+                                          height: 1.0,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: 0.3,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures()
+                                          ])),
+                                ),
+                              ),
+                            ),
+                          ),
+                          // En pausa: un icono de pausa encima del tomate.
+                          Positioned(
+                            right: -2,
+                            top: 6,
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 260),
+                              transitionBuilder: (c, a) => ScaleTransition(
+                                  scale: CurvedAnimation(
+                                      parent: a, curve: Curves.easeOutBack),
+                                  child: FadeTransition(opacity: a, child: c)),
+                              child: !paused
+                                  ? const SizedBox.shrink(
+                                      key: ValueKey('en-marcha'))
+                                  : Container(
+                                      key: const ValueKey('pausa'),
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        color: colors.digits,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                            color: colors.screen, width: 2.5),
+                                        boxShadow: [
+                                          BoxShadow(
+                                              color: Colors.black
+                                                  .withValues(alpha: 0.2),
+                                              blurRadius: 6,
+                                              offset: const Offset(0, 2)),
+                                        ],
+                                      ),
+                                      child: Icon(Icons.pause_rounded,
+                                          size: 18, color: colors.screen),
+                                    ),
+                            ),
+                          ),
+                        ]),
                       ),
                     ),
                   ),
@@ -366,104 +425,66 @@ class _PomodoroTomatoState extends State<PomodoroTomato> {
   }
 }
 
-/// Colores del tomate a partir del tema: no los mismos que la app, pero de
-/// su familia (el tono del acento hecho "tomate", hojas en un tono vecino,
-/// pantalla crema y números oscuros de ese mismo tono).
+/// Colores del tomate: los de la imagen de referencia.
 class TomatoColors {
-  const TomatoColors(this.body, this.leaf, this.screen, this.digits,
-      [this.border = const Color(0xFF7A2A1F)]);
-  final Color body, leaf, screen, digits, border;
+  const TomatoColors(this.body, this.leaf, this.screen, this.digits);
+  final Color body, leaf, screen, digits;
 
-  /// Los colores de la imagen de referencia: tomate rojo, hojas verdes,
-  /// pantalla crema y números marrón oscuro, con un borde fino.
-  static const original = TomatoColors(Color(0xFFE5533D), Color(0xFF4E9F4F),
-      Color(0xFFFFF3DC), Color(0xFF4A2618), Color(0xFF8E2F21));
-
-  factory TomatoColors.of(Color accent, {bool rest = false}) {
-    final h = HSLColor.fromColor(accent).hue;
-    // Tonos grisáceos (Grafito): un rojo tomate suave.
-    final grey = HSLColor.fromColor(accent).saturation < 0.15;
-    final hue = grey ? 8.0 : h;
-    final body =
-        HSLColor.fromAHSL(1, hue, grey ? 0.55 : 0.62, rest ? 0.68 : 0.58)
-            .toColor();
-    final leaf =
-        HSLColor.fromAHSL(1, (hue + (grey ? 100 : 95)) % 360, 0.34, 0.49)
-            .toColor();
-    final screen = HSLColor.fromAHSL(1, hue, 0.70, 0.94).toColor();
-    final digits = HSLColor.fromAHSL(1, hue, 0.42, 0.22).toColor();
-    return TomatoColors(body, leaf, screen, digits);
-  }
+  /// Tomate rojo, hojas verde hoja, pantalla crema y números marrón oscuro.
+  static const original = TomatoColors(Color(0xFFE05A4B), Color(0xFF88A65C),
+      Color(0xFFFDF0DC), Color(0xFF5A3529));
 }
 
-/// El tomate de la referencia: plano, más ancho que alto, con dos hojas
-/// redondeadas hacia arriba y una pantalla con el tiempo.
+/// El tomate de la imagen de referencia, plano y sin bordes: cuerpo ancho,
+/// dos hojas redondeadas que salen del rabito y la pantalla con el tiempo.
+/// Las coordenadas salen de medir la imagen (0..1 sobre su caja).
 class _Tomato extends CustomPainter {
   const _Tomato(this.c);
   final TomatoColors c;
 
+  /// La pantalla crema (para colocar los números justo dentro).
+  static Rect screenRect(Size size) => Rect.fromLTRB(size.width * 0.164,
+      size.height * 0.405, size.width * 0.836, size.height * 0.72);
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
-    // Cuerpo: un hundido arriba en el centro y los lados anchos.
-    final body = Path()
-      ..moveTo(w * 0.50, h * 0.27)
-      ..cubicTo(w * 0.70, h * 0.23, w * 0.94, h * 0.32, w * 0.95, h * 0.56)
-      ..cubicTo(w * 0.96, h * 0.80, w * 0.76, h * 0.93, w * 0.50, h * 0.93)
-      ..cubicTo(w * 0.24, h * 0.93, w * 0.04, h * 0.80, w * 0.05, h * 0.56)
-      ..cubicTo(w * 0.06, h * 0.32, w * 0.30, h * 0.23, w * 0.50, h * 0.27)
-      ..close();
-    final line = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.022
-      ..strokeJoin = StrokeJoin.round
-      ..color = c.border;
-    canvas.drawPath(body, Paint()..color = c.body);
-    canvas.drawPath(body, line);
-    // Hojas: dos gotas que salen del rabito hacia arriba.
-    final leafLine = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = w * 0.018
-      ..strokeJoin = StrokeJoin.round
-      ..color = Color.lerp(c.leaf, Colors.black, 0.45)!;
-    final leafFill = Paint()..color = c.leaf;
-    final base = Offset(w * 0.50, h * 0.28);
-    void leaf(Path path) {
-      canvas.drawPath(path, leafFill);
-      canvas.drawPath(path, leafLine);
-    }
+    Offset p(double x, double y) => Offset(w * x, h * y);
+    void cubic(Path path, Offset a, Offset b, Offset e) =>
+        path.cubicTo(a.dx, a.dy, b.dx, b.dy, e.dx, e.dy);
 
-    leaf(Path()
-      ..moveTo(base.dx, base.dy)
-      ..cubicTo(w * 0.42, h * 0.28, w * 0.29, h * 0.26, w * 0.25, h * 0.17)
-      ..cubicTo(w * 0.23, h * 0.11, w * 0.28, h * 0.09, w * 0.35, h * 0.09)
-      ..cubicTo(w * 0.46, h * 0.10, w * 0.50, h * 0.18, base.dx, base.dy)
-      ..close());
-    leaf(Path()
-      ..moveTo(base.dx, base.dy)
-      ..cubicTo(w * 0.51, h * 0.16, w * 0.57, h * 0.07, w * 0.68, h * 0.07)
-      ..cubicTo(w * 0.75, h * 0.07, w * 0.76, h * 0.10, w * 0.74, h * 0.14)
-      ..cubicTo(w * 0.68, h * 0.25, w * 0.57, h * 0.25, base.dx, base.dy)
-      ..close());
-    canvas.drawCircle(base + Offset(0, h * 0.01), w * 0.024, leafFill);
-    // Pantalla.
-    final screen = RRect.fromRectAndRadius(
-        Rect.fromCenter(
-            center: Offset(w * 0.50, h * 0.58),
-            width: w * 0.58,
-            height: h * 0.24),
-        Radius.circular(w * 0.08));
-    canvas.drawRRect(screen, Paint()..color = c.screen);
+    final body = Path()..moveTo(w * 0.505, h * 0.175);
+    cubic(body, p(0.72, 0.14), p(1.0, 0.25), p(1.0, 0.54));
+    cubic(body, p(1.0, 0.86), p(0.78, 1.0), p(0.5, 1.0));
+    cubic(body, p(0.22, 1.0), p(0.0, 0.86), p(0.0, 0.55));
+    cubic(body, p(0.0, 0.25), p(0.29, 0.14), p(0.505, 0.175));
+    body.close();
+    canvas.drawPath(body, Paint()..color = c.body);
+
+    final leaf = Paint()..color = c.leaf;
+    final left = Path()..moveTo(w * 0.506, h * 0.15);
+    cubic(left, p(0.46, 0.02), p(0.33, -0.012), p(0.24, 0.008));
+    cubic(left, p(0.19, 0.022), p(0.188, 0.08), p(0.22, 0.12));
+    cubic(left, p(0.28, 0.20), p(0.40, 0.205), p(0.47, 0.215));
+    cubic(left, p(0.49, 0.22), p(0.50, 0.23), p(0.506, 0.238));
+    left.close();
+    final right = Path()..moveTo(w * 0.506, h * 0.15);
+    cubic(right, p(0.55, 0.03), p(0.63, -0.008), p(0.72, 0.004));
+    cubic(right, p(0.765, 0.012), p(0.768, 0.048), p(0.742, 0.088));
+    cubic(right, p(0.69, 0.16), p(0.61, 0.19), p(0.55, 0.205));
+    cubic(right, p(0.53, 0.215), p(0.515, 0.228), p(0.506, 0.238));
+    right.close();
+    canvas.drawPath(left, leaf);
+    canvas.drawPath(right, leaf);
+    canvas.drawCircle(p(0.506, 0.22), w * 0.026, leaf);
+
     canvas.drawRRect(
-        screen,
-        line
-          ..strokeWidth = w * 0.014
-          ..color = c.border.withValues(alpha: 0.55));
+        RRect.fromRectAndRadius(screenRect(size), Radius.circular(w * 0.093)),
+        Paint()..color = c.screen);
   }
 
   @override
-  bool shouldRepaint(_Tomato o) =>
-      o.c.body != c.body || o.c.leaf != c.leaf || o.c.screen != c.screen;
+  bool shouldRepaint(_Tomato o) => o.c != c;
 }
 
 String _mmss(Duration d) {
@@ -581,9 +602,10 @@ class _PomodoroPanel extends StatelessWidget {
         border: Border.all(color: p.separator),
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withValues(alpha: 0.18),
-              blurRadius: 32,
-              offset: const Offset(0, 14)),
+              color: Colors.black.withValues(alpha: 0.12),
+              blurRadius: 28,
+              spreadRadius: -6,
+              offset: const Offset(0, 10)),
         ],
       ),
       clipBehavior: Clip.antiAlias,

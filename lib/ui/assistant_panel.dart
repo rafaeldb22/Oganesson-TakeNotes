@@ -5,6 +5,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'dart:typed_data';
 
 import '../data/ai_assistant.dart';
+import 'package:file_selector/file_selector.dart' show openFiles;
+
 import 'note_image.dart' show pickImageBytes;
 import '../data/notes_repository.dart';
 import 'anim.dart';
@@ -211,25 +213,82 @@ class _AssistantPanelState extends State<AssistantPanel> {
       ) ??
       const {};
 
-  /// Fotos adjuntas al próximo mensaje (hasta 4).
+  /// Fotos y archivos adjuntos al próximo mensaje.
   final _photos = <Uint8List>[];
+  final _files = <(String, Uint8List)>[];
 
-  Future<void> _attach() async {
-    final picked = await pickImageBytes(context);
-    if (!mounted || picked.isEmpty) return;
-    setState(() {
-      _photos.addAll(picked.take(4 - _photos.length));
-    });
+  bool get _hasAttachments => _photos.isNotEmpty || _files.isNotEmpty;
+
+  /// Adjuntar: fotos (galería/cámara) o cualquier archivo.
+  Future<void> _attach(BuildContext btn) async {
+    final box = btn.findRenderObject() as RenderBox;
+    final at = box.localToGlobal(Offset(0, -8));
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy - 110, at.dx + 1, at.dy),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      items: [
+        PopupMenuItem(
+          value: 'fotos',
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.photo_library_outlined),
+            title: Text(tr('Fotos')),
+          ),
+        ),
+        PopupMenuItem(
+          value: 'archivos',
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.attach_file_rounded),
+            title: Text(tr('Archivos')),
+            subtitle: Text(tr('PDF, Word, Excel, texto, audio…')),
+          ),
+        ),
+      ],
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'fotos') {
+      final picked = await pickImageBytes(context);
+      if (!mounted || picked.isEmpty) return;
+      setState(() => _photos.addAll(picked.take(4 - _photos.length)));
+    } else {
+      try {
+        final picked = await openFiles();
+        for (final f in picked.take(6 - _files.length)) {
+          final bytes = await f.readAsBytes();
+          if (bytes.length > 25 * 1024 * 1024) {
+            if (mounted) {
+              showToast(
+                  context, trf('«{0}» pesa demasiado (máx. 25 MB)', [f.name]),
+                  icon: Icons.error_outline_rounded);
+            }
+            continue;
+          }
+          _files.add((f.name, bytes));
+        }
+        if (mounted) setState(() {});
+      } catch (_) {
+        if (mounted) {
+          showToast(context, tr('No se pudo abrir el archivo'),
+              icon: Icons.error_outline_rounded);
+        }
+      }
+    }
     _focus.requestFocus();
   }
 
   void _send([String? text]) {
     final t = text ?? _input.text;
-    if ((t.trim().isEmpty && _photos.isEmpty) || s.busy) return;
+    if ((t.trim().isEmpty && !_hasAttachments) || s.busy) return;
     final photos = List<Uint8List>.of(_photos);
+    final files = List<(String, Uint8List)>.of(_files);
     _input.clear();
-    setState(_photos.clear);
-    s.send(t, photos: photos);
+    setState(() {
+      _photos.clear();
+      _files.clear();
+    });
+    s.send(t, photos: photos, files: files);
     _focus.requestFocus();
   }
 
@@ -406,7 +465,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 duration: Anim.medium,
                 curve: Anim.curve,
                 alignment: Alignment.topLeft,
-                child: _photos.isEmpty
+                child: !_hasAttachments
                     ? const SizedBox(width: double.infinity)
                     : SizedBox(
                         height: 72,
@@ -414,6 +473,45 @@ class _AssistantPanelState extends State<AssistantPanel> {
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
                           children: [
+                            for (final (i, (name, _)) in _files.indexed)
+                              Padding(
+                                key: ValueKey('archivo-$i-$name'),
+                                padding: const EdgeInsets.only(right: 8),
+                                child: Container(
+                                  width: 150,
+                                  padding:
+                                      const EdgeInsets.fromLTRB(10, 6, 4, 6),
+                                  decoration: BoxDecoration(
+                                    color: p.card,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: p.separator),
+                                  ),
+                                  child: Row(children: [
+                                    Icon(_fileIcon(name),
+                                        size: 22, color: p.accent),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600)),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      iconSize: 16,
+                                      tooltip: tr('Quitar'),
+                                      onPressed: () =>
+                                          setState(() => _files.removeAt(i)),
+                                      icon: const Icon(Icons.close_rounded),
+                                    ),
+                                  ]),
+                                ).animate().fadeIn(duration: Anim.fast).scale(
+                                    begin: const Offset(0.85, 0.85),
+                                    curve: Curves.easeOutBack,
+                                    duration: Anim.medium),
+                              ),
                             for (final (i, b) in _photos.indexed)
                               Padding(
                                 key: ObjectKey(b),
@@ -457,10 +555,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),
-                    child: IconButton(
-                      tooltip: tr('Adjuntar fotos'),
-                      onPressed: s.busy || _photos.length >= 4 ? null : _attach,
-                      icon: const Icon(Icons.add_photo_alternate_outlined),
+                    child: Builder(
+                      builder: (btn) => IconButton(
+                        tooltip: tr('Adjuntar fotos o archivos'),
+                        onPressed: s.busy ? null : () => _attach(btn),
+                        icon: const Icon(Icons.add_circle_outline_rounded),
+                      ),
                     ),
                   ),
                   Expanded(
@@ -493,7 +593,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                     // Mientras responde, el botón detiene la respuesta.
                     child: AnimatedScale(
                       scale: _input.text.trim().isEmpty &&
-                              _photos.isEmpty &&
+                              !_hasAttachments &&
                               !s.busy
                           ? 0.85
                           : 1,
@@ -514,7 +614,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                                 key: const ValueKey('enviar'),
                                 tooltip: tr('Enviar'),
                                 onPressed: _input.text.trim().isEmpty &&
-                                        _photos.isEmpty
+                                        !_hasAttachments
                                     ? null
                                     : _send,
                                 icon: const Icon(Icons.arrow_upward_rounded),
@@ -530,6 +630,25 @@ class _AssistantPanelState extends State<AssistantPanel> {
       ],
     );
   }
+}
+
+IconData _fileIcon(String name) {
+  final ext = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+  return switch (ext) {
+    'pdf' => Icons.picture_as_pdf_outlined,
+    'doc' || 'docx' || 'odt' || 'rtf' => Icons.description_outlined,
+    'xls' || 'xlsx' || 'csv' || 'ods' => Icons.table_chart_outlined,
+    'ppt' || 'pptx' => Icons.slideshow_outlined,
+    'mp3' ||
+    'm4a' ||
+    'wav' ||
+    'ogg' ||
+    'aac' ||
+    'flac' =>
+      Icons.audiotrack_rounded,
+    'png' || 'jpg' || 'jpeg' || 'webp' || 'gif' => Icons.image_outlined,
+    _ => Icons.insert_drive_file_outlined,
+  };
 }
 
 // ------------------------------------------------------------- bienvenida

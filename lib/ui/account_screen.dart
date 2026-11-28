@@ -6,9 +6,15 @@ import '../config.dart';
 import '../data/accounts.dart';
 import '../data/notes_repository.dart';
 import '../data/vault.dart';
+import 'dart:typed_data';
+
+import '../data/note_images.dart';
 import 'account_dialogs.dart';
+import 'my_avatar.dart';
+import 'note_image.dart' show pickImageBytes;
+import 'smooth_scroll.dart';
 import 'anim.dart';
-import 'friends_sheet.dart' show PersonAvatar, showFriendsSheet;
+import 'friends_sheet.dart' show showFriendsSheet;
 import 'i18n.dart';
 import 'text_menu.dart';
 import 'theme.dart';
@@ -31,17 +37,21 @@ DateTime? nextNameChange(Map<String, dynamic>? meta, DateTime now) {
 Future<void> openAccountScreen(BuildContext context, NotesRepository repo,
         VaultLock vault, Future<void> Function(String) onAction) =>
     Navigator.of(context).push(PageRouteBuilder(
-      transitionDuration: const Duration(milliseconds: 340),
-      reverseTransitionDuration: const Duration(milliseconds: 220),
+      transitionDuration: const Duration(milliseconds: 420),
+      reverseTransitionDuration: const Duration(milliseconds: 260),
       pageBuilder: (_, __, ___) =>
           _AccountScreen(repo: repo, vault: vault, onAction: onAction),
+      // Entra con un fundido y un pequeño zoom (sin saltos): la pantalla de
+      // debajo se aleja un poco a la vez.
       transitionsBuilder: (_, a, __, child) {
-        final c = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
+        final c = CurvedAnimation(
+            parent: a,
+            curve: Curves.easeOutQuart,
+            reverseCurve: Curves.easeInCubic);
         return FadeTransition(
           opacity: c,
-          child: SlideTransition(
-            position: Tween(begin: const Offset(0, 0.04), end: Offset.zero)
-                .animate(c),
+          child: ScaleTransition(
+            scale: Tween(begin: 0.965, end: 1.0).animate(c),
             child: child,
           ),
         );
@@ -65,8 +75,51 @@ class _AccountScreenState extends State<_AccountScreen> {
   String? _username;
   bool _busy = false, _editing = false;
   String? _error;
+  final _scroll = SmoothScrollController();
+
+  /// Foto recién elegida (se ve al momento, mientras se sube).
+  Uint8List? _photo;
+  bool _photoBusy = false;
 
   User? get _user => Supabase.instance.client.auth.currentUser;
+
+  Future<void> _pickPhoto() async {
+    if (AppConfig.demo || _photoBusy) return;
+    final picked = await pickImageBytes(context);
+    if (!mounted || picked.isEmpty) return;
+    final bytes = picked.first;
+    setState(() {
+      _photo = bytes;
+      _photoBusy = true;
+    });
+    try {
+      final src = await NoteImages.instance.add(bytes);
+      if (src == null) throw StateError('imagen');
+      await Supabase.instance.client.auth
+          .updateUser(UserAttributes(data: {'avatar': src}));
+      if (mounted) {
+        showToast(context, tr('Foto de perfil cambiada'),
+            icon: Icons.check_circle_outline_rounded);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _photo = null);
+        showToast(context, tr('No se pudo guardar. Revisa la conexión.'),
+            icon: Icons.cloud_off_rounded);
+      }
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    setState(() => _photo = null);
+    try {
+      await Supabase.instance.client.auth
+          .updateUser(UserAttributes(data: {'avatar': null}));
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
 
   @override
   void initState() {
@@ -77,6 +130,7 @@ class _AccountScreenState extends State<_AccountScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -203,13 +257,50 @@ class _AccountScreenState extends State<_AccountScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: ListView(
+            controller: _scroll,
+            physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics()),
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 40),
             children: [
               // Perfil.
               Column(children: [
-                Hero(
-                  tag: 'mi-avatar',
-                  child: PersonAvatar(name: _username ?? '?', radius: 46),
+                // Tocar la foto para cambiarla.
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    onTap: _pickPhoto,
+                    child: Stack(clipBehavior: Clip.none, children: [
+                      Hero(
+                        tag: 'mi-avatar',
+                        child: MyAvatar(
+                            name: _username ?? '?', radius: 48, bytes: _photo),
+                      ),
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: AnimatedSwitcher(
+                          duration: Anim.medium,
+                          child: Container(
+                            key: ValueKey(_photoBusy),
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: p.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: p.background, width: 3),
+                            ),
+                            child: _photoBusy
+                                ? Padding(
+                                    padding: const EdgeInsets.all(8),
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: p.onAccent))
+                                : Icon(Icons.photo_camera_rounded,
+                                    size: 17, color: p.onAccent),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 AnimatedSwitcher(
@@ -233,6 +324,14 @@ class _AccountScreenState extends State<_AccountScreen> {
               _section(
                   tr('Perfil'),
                   [
+                    _row(Icons.add_a_photo_outlined, tr('Foto de perfil'),
+                        subtitle: myAvatarSrc() != null || _photo != null
+                            ? tr('Toca para cambiarla')
+                            : tr('Añade una foto'),
+                        onTap: AppConfig.demo ? null : _pickPhoto),
+                    if (myAvatarSrc() != null && !_photoBusy)
+                      _row(Icons.hide_image_outlined, tr('Quitar la foto'),
+                          onTap: _removePhoto),
                     AnimatedSize(
                       duration: Anim.medium,
                       curve: Anim.curve,

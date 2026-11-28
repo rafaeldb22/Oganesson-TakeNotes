@@ -35,7 +35,9 @@ Future<void> showNoteColorSheet(
                     style:
                         TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
-                Text(tr('También cambia su mecha de tiempo.'),
+                Text(
+                    trf('Colores del tema {0} · también cambia su mecha de tiempo.',
+                        [tr(themeSettings.theme.name)]),
                     style: TextStyle(color: Palette.secondary(context))),
                 const SizedBox(height: 18),
                 Wrap(

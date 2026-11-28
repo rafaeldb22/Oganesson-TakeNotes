@@ -864,6 +864,28 @@ ThemeData buildTheme(AppTheme t, Brightness b, [AppFont? font]) {
     scaffoldBackgroundColor: c.background,
     extensions: [c],
     splashFactory: InkRipple.splashFactory,
+    // Transiciones entre pantallas suaves e iguales en PC y móvil.
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+    }),
+    // Pistas de los botones: salen tras un momento, redondeadas y del tema.
+    tooltipTheme: TooltipThemeData(
+      waitDuration: const Duration(milliseconds: 380),
+      exitDuration: const Duration(milliseconds: 120),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      textStyle: TextStyle(
+          color: dark ? const Color(0xFF111111) : Colors.white,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600),
+      decoration: BoxDecoration(
+        color: (dark ? Colors.white : const Color(0xFF1C1C1E))
+            .withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(9),
+      ),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: c.background,
       foregroundColor: fg,

@@ -2,6 +2,37 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [4.0.0] — 2026-11-28
+
+Oganesson 4.0 brings together everything from the 3.x series plus a final polish pass.
+
+| | |
+|:-:|:-:|
+| <img src="https://raw.githubusercontent.com/rafaeldb22/Oganesson-TakeNotes/main/docs/pomodoro.gif" width="380" alt="Pomodoro"> | <img src="https://raw.githubusercontent.com/rafaeldb22/Oganesson-TakeNotes/main/docs/folders.gif" width="380" alt="Subfolders"> |
+| **Pomodoro tomato** with a floating card, pause badge and phone notification | **Subfolders** you can drag and nest |
+| <img src="https://raw.githubusercontent.com/rafaeldb22/Oganesson-TakeNotes/main/docs/theme-colors.gif" width="380" alt="Theme colours"> | <img src="https://raw.githubusercontent.com/rafaeldb22/Oganesson-TakeNotes/main/docs/task-reminders.gif" width="380" alt="Task reminders"> |
+| **Six colours made for each theme** | **Reminders per task** with folder icons |
+
+### Added
+- **Profile photo** in Settings → Your account (tap the avatar); it also shows in the ⋯ menu.
+- **Files for the AI assistant**: besides photos, attach PDF, Word, Excel, PowerPoint, text, code or audio
+  (the + button → Files).
+- **Hand-picked note colours for every theme** (6 per theme, shown with the theme's name in the picker).
+- **Pause badge** on the tomato while the pomodoro is paused.
+
+### Changed
+- **The tomato** is now drawn exactly like the reference image (flat, no outline), with the time centred
+  inside its screen.
+- **Skipping** a pomodoro phase now advances the round dots.
+- **Your account** opens and scrolls more smoothly.
+- **Smoother transitions** between screens and nicer tooltips everywhere.
+- The **friends button** next to ⋯ is gone (Friends is in the ⋯ menu and in Your account).
+
+### Fixed
+- Dropping a folder "after" the one right before it no longer sends it to the end.
+- A stale pomodoro notification is cleared when the app starts again.
+- Some animated labels (date sheet, photo crop ratios) lost the app's font.
+
 ## [3.19.0] — 2026-11-28
 
 ### Added

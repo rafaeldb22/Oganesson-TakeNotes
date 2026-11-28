@@ -53,6 +53,7 @@ import 'note_image.dart' show NoteThumb;
 import 'note_tools.dart';
 import 'quick_capture.dart';
 import 'account_screen.dart';
+import 'my_avatar.dart';
 import '../data/pomodoro_sync.dart';
 import 'schedule_sheet.dart';
 import 'share_sheet.dart';
@@ -1483,12 +1484,6 @@ class _NotesHomeState extends State<NotesHome> {
               onPressed: () => _openSettings(btnContext),
             ),
           ),
-          IconButton(
-            key: const ValueKey('boton-amigos'),
-            icon: const Icon(Icons.group_outlined),
-            tooltip: tr('Tu @nombre y amigos'),
-            onPressed: () => showFriendsSheet(context, repo),
-          ),
           Builder(
             builder: (btnContext) => IconButton(
               icon: const Icon(Icons.more_horiz),
@@ -2012,12 +2007,13 @@ class _NotesHomeState extends State<NotesHome> {
           FolderDrop.before =>
             repo.moveFolder(id, parentId: f.parentId, beforeId: f.id),
           FolderDrop.after => () {
-              final sibs = repo.childrenOf(f.parentId);
+              // Sin contar la que se mueve: si ya estaba justo después, se queda.
+              final sibs =
+                  repo.childrenOf(f.parentId).where((s) => s.id != id).toList();
               final i = sibs.indexWhere((s) => s.id == f.id);
               final next = i >= 0 && i + 1 < sibs.length ? sibs[i + 1] : null;
               return repo.moveFolder(id,
-                  parentId: f.parentId,
-                  beforeId: next?.id == id ? null : next?.id);
+                  parentId: f.parentId, beforeId: next?.id);
             }(),
         };
         if (ok && where == FolderDrop.inside && !_openFolders.contains(f.id)) {
@@ -3006,13 +3002,15 @@ class _MenuHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 18,
-            backgroundColor: p.accent,
-            child: Text(initial,
-                style:
-                    TextStyle(color: p.onAccent, fontWeight: FontWeight.w800)),
-          ),
+          myAvatarSrc() != null
+              ? MyAvatar(name: initial, radius: 18)
+              : CircleAvatar(
+                  radius: 18,
+                  backgroundColor: p.accent,
+                  child: Text(initial,
+                      style: TextStyle(
+                          color: p.onAccent, fontWeight: FontWeight.w800)),
+                ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

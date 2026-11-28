@@ -230,6 +230,38 @@ String _limit(String t) {
       : '${s.substring(0, maxFileChars)}\n[… recortado]';
 }
 
+/// Lee para la IA un archivo que adjunta el usuario en el chat (foto, PDF,
+/// documento de Office, texto, código, audio…). Lanza [AiException] si no
+/// se puede leer. [ask] usa la visión/oído del modelo elegido.
+Future<String> readChatAttachment(Uint8List bytes, String name,
+    {required Future<String> Function(
+            Uint8List bytes, String mime, String prompt)
+        ask,
+    String question = ''}) async {
+  final mime = mimeForName(name);
+  final about =
+      question.trim().isEmpty ? '' : '\n\nThe user asks about it: $question';
+  if (mime.startsWith('image/')) {
+    return _limit(
+        await ask(bytes, NoteImages.mimeOf(bytes), '$aiImagePrompt$about'));
+  }
+  final f = NoteFile(src: '', name: name, size: bytes.length, mime: mime);
+  if (f.isAudio) return _limit(await ask(bytes, mime, aiTranscribePrompt));
+  final text = await documentText(bytes, f);
+  if (text == null) {
+    throw AiException(tr('No se puede leer este tipo de archivo.'));
+  }
+  if (f.isPdf && text.replaceAll(RegExp(r'\s'), '').length < 40) {
+    final pages = await _pdfPages(bytes);
+    final read = <String>[];
+    for (final p in pages) {
+      read.add((await ask(p, 'image/png', aiImagePrompt)).trim());
+    }
+    return _limit(read.join('\n\n'));
+  }
+  return _limit(text);
+}
+
 // Los archivos no cambian: así la misma pregunta no se paga dos veces.
 final _cache = <String, String>{};
 

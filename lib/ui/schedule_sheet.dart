@@ -499,11 +499,12 @@ class _Segmented extends StatelessWidget {
                     child: Center(
                       child: AnimatedDefaultTextStyle(
                         duration: Anim.fast,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                          color: i == value ? p.accent : p.secondary,
-                        ),
+                        // Con la letra de la app (un TextStyle suelto la perdía).
+                        style: DefaultTextStyle.of(context).style.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: i == value ? p.accent : p.secondary,
+                            ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [

@@ -47,6 +47,9 @@ class PomodoroSync {
     IsolateNameServer.removePortNameMapping(_portName);
     IsolateNameServer.registerPortWithName(_port.sendPort, _portName);
     _port.listen((m) => handleAction('$m'));
+    // Una notificación de una sesión anterior (app cerrada a la fuerza) se
+    // quita o se pone al día.
+    unawaited(_showNotification());
   }
 
   void attach(SupabaseClient client, String uid) {

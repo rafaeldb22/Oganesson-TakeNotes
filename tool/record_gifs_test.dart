@@ -21,6 +21,9 @@ import 'package:notas/data/ai_assistant.dart';
 import 'package:notas/data/note_images.dart';
 import 'package:notas/data/notes_repository.dart';
 import 'package:notas/ui/assistant_panel.dart';
+import 'package:notas/ui/focus_tools.dart';
+import 'package:notas/ui/note_color_sheet.dart';
+import 'package:notas/ui/schedule_sheet.dart';
 import 'package:notas/ui/logo.dart';
 import 'package:notas/ui/new_note_icon.dart';
 import 'package:notas/ui/note_image.dart';
@@ -892,6 +895,159 @@ void main() {
     Navigator.of(ctx).pop();
     await rec.hold(700);
     rec.save('docs/shortcuts.gif');
+    await _cleanUp(tester, repo);
+  });
+
+  testWidgets('GIF 4.0: pomodoro', (tester) async {
+    _setSize(tester, const Size(560, 600));
+    addTearDown(tester.view.reset);
+    final rec = _Recorder(tester, pixelRatio: 0.9, stepMs: 60);
+    final pomo = Pomodoro.instance..reset();
+    await tester.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(themeById('sepia'), Brightness.light),
+      builder: (context, child) => RepaintBoundary(
+        key: _root,
+        child: Stack(children: [
+          child!,
+          const Positioned.fill(child: PomodoroLayer()),
+        ]),
+      ),
+      home: const Scaffold(),
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    // El tomate aparece al empezar, y su menú flotante se abre y se cierra
+    // con un toque.
+    pomo.start();
+    await rec.hold(1200);
+    await tester.tap(find.byType(PomodoroTomato));
+    await rec.hold(1500);
+    pomo.pause();
+    await rec.hold(900);
+    pomo.skip();
+    await rec.hold(900);
+    await tester.tap(find.byType(PomodoroTomato));
+    await rec.hold(1300);
+    rec.save('docs/pomodoro.gif');
+    pomo.reset();
+    pomodoroPanel.value = false;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('GIF 4.0: subcarpetas', (tester) async {
+    _setSize(tester, const Size(1000, 620));
+    addTearDown(tester.view.reset);
+    final repo = _demoRepo();
+    final work = repo.createFolder('Proyectos', color: 0xFF4DA3E0);
+    final sub = repo.createFolder('Web', color: 0xFF8E72D6, parentId: work.id);
+    repo.updateContent(
+        repo.createNote(folderId: sub.id).id, 'Diseño de la portada');
+    repo.updateContent(
+        repo.createNote(folderId: work.id).id, 'Ideas para 2027');
+    final rec = _Recorder(tester, pixelRatio: 0.62, stepMs: 70);
+    await tester.pumpWidget(_app(
+        buildTheme(themeById('glaciar'), Brightness.dark),
+        NotesHome(repo: repo),
+        boundary: _root));
+    await tester.pump(const Duration(seconds: 2));
+    await rec.hold(700);
+    await tester.tap(find.text('Proyectos').first);
+    await rec.hold(900);
+    await tester.tap(find.text('Web').first);
+    await rec.hold(1100);
+    // Arrastrar "Personal" dentro de "Proyectos".
+    final from = tester.getCenter(find.text('Personal').first);
+    final to = tester.getCenter(find.text('Proyectos').first);
+    final g = await tester.startGesture(from, kind: PointerDeviceKind.mouse);
+    for (var i = 1; i <= 16; i++) {
+      await g.moveTo(Offset.lerp(from, to, i / 16)!);
+      await rec.frame();
+    }
+    await rec.hold(900);
+    await g.up();
+    await rec.hold(1600);
+    rec.save('docs/folders.gif');
+    await _cleanUp(tester, repo);
+  });
+
+  testWidgets('GIF 4.0: colores de cada tema', (tester) async {
+    _setSize(tester, const Size(560, 520));
+    addTearDown(tester.view.reset);
+    final repo = _demoRepo();
+    final note = repo.notes.firstWhere((n) => n.isTemporal);
+    final rec = _Recorder(tester, pixelRatio: 0.85, stepMs: 90);
+    final theme = ValueNotifier(themeById('clasico'));
+    await tester.pumpWidget(ValueListenableBuilder<AppTheme>(
+      valueListenable: theme,
+      builder: (_, t, __) => _app(
+          buildTheme(t, Brightness.dark),
+          Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () => showNoteColorSheet(context, repo, note.id),
+                  child: const Text('Color'),
+                ),
+              ),
+            ),
+          ),
+          boundary: _root),
+    ));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byType(FilledButton));
+    await rec.hold(900);
+    for (final id in [
+      'clasico',
+      'oceano',
+      'cereza',
+      'bosque',
+      'galaxia',
+      'pizarra'
+    ]) {
+      await themeSettings.setTheme(id);
+      theme.value = themeById(id);
+      await rec.hold(1100);
+    }
+    rec.save('docs/theme-colors.gif');
+    await themeSettings.setTheme('clasico');
+    await _cleanUp(tester, repo);
+  });
+
+  testWidgets('GIF 4.0: avisos por tarea', (tester) async {
+    _setSize(tester, const Size(560, 860));
+    addTearDown(tester.view.reset);
+    final repo = _demoRepo();
+    final note = repo.notes.firstWhere((n) => n.isTemporal);
+    final rec = _Recorder(tester, pixelRatio: 0.7, stepMs: 80);
+    await tester.pumpWidget(_app(
+        buildTheme(themeById('matcha'), Brightness.light),
+        Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: FilledButton(
+                onPressed: () => showScheduleSheet(context, repo, note.id),
+                child: const Text('Fechas'),
+              ),
+            ),
+          ),
+        ),
+        boundary: _root));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byType(FilledButton));
+    await rec.hold(1000);
+    Future<void> chip(Pattern text) async {
+      final f = find.textContaining(text);
+      if (f.evaluate().isEmpty) return;
+      await tester.tap(f.first);
+      await rec.hold(700);
+    }
+
+    await chip(RegExp(r'^(1 day before|1 día antes)$'));
+    await chip(RegExp(r'^(Same day|El mismo día)$'));
+    await chip(RegExp(r'^(1 week before|1 semana antes)$'));
+    await rec.hold(1200);
+    rec.save('docs/task-reminders.gif');
     await _cleanUp(tester, repo);
   });
 

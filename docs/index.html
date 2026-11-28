@@ -23,6 +23,16 @@
   .card p { margin:0; color: var(--muted); font-size: .95rem; }
   .btn { display:inline-block; background: var(--gold); color:#1a1408; font-weight:700; text-decoration:none; padding: 12px 20px; border-radius: 12px; margin: 6px 8px 6px 0; }
   .btn.alt { background: transparent; color: var(--ink); border: 1px solid #3a4260; }
+  h2 { margin: 44px 0 6px; font-size: 1.5rem; }
+  h2 small { color: var(--gold); font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; display:block; }
+  .news { display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px; margin: 18px 0 8px; }
+  .news figure { margin:0; background: var(--card); border-radius: 18px; overflow:hidden; }
+  .news img { width:100%; display:block; background:#0f1320; }
+  .news figcaption { padding: 12px 16px 16px; color: var(--muted); font-size: .93rem; }
+  .news figcaption b { color: var(--ink); display:block; margin-bottom: 2px; }
+  .reveal { opacity:0; transform: translateY(18px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); }
+  .reveal.in { opacity:1; transform:none; }
+  @media (prefers-reduced-motion: reduce) { .reveal { opacity:1; transform:none; transition:none; } }
   footer { margin-top: 40px; color: var(--muted); font-size: .9rem; }
   footer a { color: var(--gold); }
 </style>
@@ -42,6 +52,14 @@
   <a class="btn" href="https://github.com/rafaeldb22/Oganesson-TakeNotes/releases/latest">Descargar</a>
   <a class="btn alt" href="privacy.html">Política de privacidad</a>
 
+  <h2 class="reveal"><small>Novedades</small>Oganesson 4.0</h2>
+  <div class="news">
+    <figure class="reveal"><img src="pomodoro.gif" alt="Pomodoro" loading="lazy"><figcaption><b>El tomate del pomodoro</b>Menú flotante, icono de pausa y notificación en el móvil con Pausar y Saltar.</figcaption></figure>
+    <figure class="reveal"><img src="folders.gif" alt="Subcarpetas" loading="lazy"><figcaption><b>Subcarpetas</b>Carpetas dentro de carpetas; se arrastran como las notas.</figcaption></figure>
+    <figure class="reveal"><img src="theme-colors.gif" alt="Colores por tema" loading="lazy"><figcaption><b>Colores de cada tema</b>Seis colores elegidos a mano para cada uno de los 18 temas.</figcaption></figure>
+    <figure class="reveal"><img src="task-reminders.gif" alt="Avisos por tarea" loading="lazy"><figcaption><b>Avisos por tarea</b>Varios a la vez, con el icono y el color de su carpeta.</figcaption></figure>
+  </div>
+
   <div class="grid">
     <div class="card"><h3>Notas con formato</h3><p>Listas, casillas, títulos, fuentes, imágenes, archivos y notas de voz.</p></div>
     <div class="card"><h3>Calendario y avisos</h3><p>Tareas con fecha, avisos en el móvil y en el PC, y sincronización con Google Calendar.</p></div>
@@ -56,5 +74,12 @@
     <a href="https://github.com/rafaeldb22/Oganesson-TakeNotes">Código en GitHub</a>
   </footer>
 </main>
+<script>
+  // Las tarjetas entran suaves al llegar a ellas.
+  const io = new IntersectionObserver((es) => es.forEach((e) => {
+    if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+  }), { threshold: 0.15 });
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+</script>
 </body>
 </html>

@@ -673,4 +673,25 @@ void main() {
     expect(s.messages.last.text, 'Es un gato.');
     repo.dispose();
   });
+
+  test('archivos adjuntos: un .txt se lee sin la IA y llega al mensaje',
+      () async {
+    final repo = _repo();
+    await AiSettings.instance
+        .save(provider: AiProvider.gemini, apiKey: 'AIza-prueba', model: 'm');
+    final api = _FakeApi([
+      (
+        200,
+        _model([
+          {'text': 'Habla de la compra.'}
+        ])
+      ),
+    ]);
+    final s = AiSession(repo, transport: api.call);
+    await s.send('Resúmelo',
+        files: [('lista.txt', Uint8List.fromList(utf8.encode('Leche y pan')))]);
+    expect(s.messages.first.text, contains('📎 lista.txt'));
+    expect(jsonEncode(api.sent.single), contains('Leche y pan'));
+    repo.dispose();
+  });
 }
