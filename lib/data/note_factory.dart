@@ -5,6 +5,7 @@ import '../ui/i18n.dart';
 import 'markdown.dart';
 import 'note_attachments.dart';
 import 'notes_repository.dart';
+import 'smart_date.dart';
 
 /// Delta de Quill (en JSON) para un texto: la primera línea es el título y
 /// las imágenes van debajo, cada una en su propia línea.
@@ -118,4 +119,13 @@ String? uncheckAll(String? rich) {
   } catch (_) {
     return rich;
   }
+}
+
+/// Pone a la nota la fecha dicha con palabras ("mañana a las 5"): una tarea
+/// de un día, con hora o para todo el día.
+void applySmartDate(NotesRepository repo, String id, SmartDate d) {
+  repo.setSchedule(id,
+      remindAt: Note.dayStart(d.due),
+      dueAt: d.hasTime ? d.due : Note.dayEnd(d.due));
+  repo.setCheckable(id, true);
 }

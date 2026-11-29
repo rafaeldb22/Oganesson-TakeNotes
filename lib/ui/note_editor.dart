@@ -18,6 +18,8 @@ import '../data/note_images.dart';
 import '../data/note_links.dart';
 import '../data/notes_repository.dart';
 import '../data/similar_notes.dart';
+import '../data/smart_date.dart';
+import '../data/note_factory.dart' show applySmartDate;
 import '../models/note.dart';
 import 'ai_tools_ui.dart';
 import 'anim.dart';
@@ -93,6 +95,27 @@ class _NoteEditorState extends State<NoteEditor> {
   bool _closing = false;
   bool _applyingRemote = false;
   bool _toolbarOpen = true;
+
+  /// Se ha descartado la fecha detectada en el título ("mañana a las 5").
+  bool _smartDismissed = false;
+
+  /// Pone la fecha del título y la quita del texto (si sigue igual).
+  void _applySmartDate(Note n, SmartDate d) {
+    applySmartDate(widget.repo, n.id, d);
+    if (_board == null) {
+      final plain = _ctrl.document.toPlainText();
+      final cut = plain.indexOf('\n');
+      final first = cut == -1 ? plain : plain.substring(0, cut);
+      final again = parseSmartDate(first);
+      if (again != null && again.title.isNotEmpty) {
+        _ctrl.replaceText(0, first.length, again.title,
+            TextSelection.collapsed(offset: again.title.length));
+      }
+    }
+    showToast(context,
+        trf('Fecha puesta: {0}', [fechaYHora(d.due, hasTime: d.hasTime)]),
+        icon: Icons.event_available_rounded);
+  }
 
   /// El cursor está justo al lado de una imagen: ahí se oculta, porque
   /// tomaría la altura de la imagen y se vería gigante.
@@ -1688,6 +1711,18 @@ class _NoteEditorState extends State<NoteEditor> {
                                       onOpen: widget.onOpenNote,
                                       onCreate: _createLinked,
                                     ),
+                                  if (n != null &&
+                                      !n.isTemporal &&
+                                      !foreign &&
+                                      !_smartDismissed &&
+                                      DateTime.now().difference(n.createdAt) <
+                                          const Duration(minutes: 30))
+                                    _SmartDateHint(
+                                      date: parseSmartDate(n.title),
+                                      onApply: (d) => _applySmartDate(n, d),
+                                      onDismiss: () => setState(
+                                          () => _smartDismissed = true),
+                                    ),
                                   if (n != null && n.isTemporal)
                                     _TemporalBanner(
                                       note: n,
@@ -1756,6 +1791,53 @@ class _PaletteIntent extends Intent {
 class _TabIntent extends Intent {
   const _TabIntent(this.back);
   final bool back;
+}
+
+/// Como Todoist: si el título de una nota nueva dice una fecha ("dentista
+/// mañana a las 5"), se ofrece ponerla con un toque.
+class _SmartDateHint extends StatelessWidget {
+  const _SmartDateHint(
+      {required this.date, required this.onApply, required this.onDismiss});
+  final SmartDate? date;
+  final ValueChanged<SmartDate> onApply;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final d = date;
+    return AnimatedSize(
+      duration: Anim.medium,
+      curve: Anim.curve,
+      alignment: Alignment.topLeft,
+      child: d == null
+          ? const SizedBox(width: double.infinity)
+          : Padding(
+              padding: const EdgeInsets.only(top: 6, bottom: 6),
+              child: Row(children: [
+                Flexible(
+                  child: ActionChip(
+                    avatar: Icon(Icons.event_available_rounded,
+                        size: 17, color: p.accent),
+                    label: Text(
+                        trf('Poner fecha: {0}',
+                            [fechaYHora(d.due, hasTime: d.hasTime)]),
+                        overflow: TextOverflow.ellipsis),
+                    side: BorderSide(color: p.accent.withValues(alpha: 0.5)),
+                    backgroundColor: p.accent.withValues(alpha: 0.1),
+                    onPressed: () => onApply(d),
+                  ),
+                ),
+                IconButton(
+                  tooltip: tr('Descartar'),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.close_rounded, size: 17, color: p.secondary),
+                  onPressed: onDismiss,
+                ),
+              ]).animate().fadeIn(duration: Anim.medium).slideY(begin: -0.2),
+            ),
+    );
+  }
 }
 
 class _TemporalBanner extends StatelessWidget {

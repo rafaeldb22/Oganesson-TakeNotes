@@ -85,6 +85,8 @@ class PomodoroSync {
         _pomo.running ? _pomo.pause() : _pomo.start();
       case 'pomo_skip':
         _pomo.skip();
+      case 'pomo_open': // tocar la notificación abre el menú del pomodoro
+        pomodoroPanel.value = true;
     }
   }
 
@@ -96,12 +98,21 @@ class PomodoroSync {
 
   void _changed() {
     final sig = _signature();
-    if (sig == _sig) return; // solo pasó un segundo
+    if (sig == _sig) return _progress(); // solo pasó un segundo
     _sig = sig;
     if (!_applying) {
       _stamp = DateTime.now().millisecondsSinceEpoch;
       _send();
     }
+    unawaited(_showNotification());
+  }
+
+  /// La barra de la notificación avanza de 1 % en 1 % (no a cada tick).
+  int _bar = -1;
+  void _progress() {
+    final bar = (_pomo.progress * 100).floor();
+    if (bar == _bar || !_pomo.running) return;
+    _bar = bar;
     unawaited(_showNotification());
   }
 
@@ -169,7 +180,9 @@ class PomodoroSync {
       await plugin.show(
         notificationId,
         '🍅 ${focus ? tr('Concentración') : tr('Descanso')}',
-        ends == null ? trf('En pausa · quedan {0}', [mm]) : tr('Modo pomodoro'),
+        ends == null
+            ? trf('En pausa · quedan {0}', [mm])
+            : trf('Quedan {0} min', [(left.inSeconds / 60).ceil()]),
         NotificationDetails(
           android: AndroidNotificationDetails(
             'pomodoro',
@@ -186,6 +199,11 @@ class PomodoroSync {
             usesChronometer: ends != null,
             chronometerCountDown: true,
             category: AndroidNotificationCategory.stopwatch,
+            showProgress: true,
+            maxProgress: 100,
+            progress: (_pomo.progress * 100).floor().clamp(0, 100),
+            subText:
+                '${_pomo.rounds % _pomo.roundsToLong}/${_pomo.roundsToLong}',
             color: const Color(0xFFE5533D),
             actions: [
               AndroidNotificationAction(
@@ -196,6 +214,7 @@ class PomodoroSync {
             ],
           ),
         ),
+        payload: 'pomodoro',
       );
     } catch (e) {
       debugPrint('Notificación del pomodoro: $e');

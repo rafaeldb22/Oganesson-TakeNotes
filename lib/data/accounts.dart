@@ -4,10 +4,15 @@ import '../ui/i18n.dart';
 
 /// Otra cuenta, vista por su @nombre.
 class Person {
-  const Person(this.id, this.username, {this.isFriend = false});
+  const Person(this.id, this.username, {this.isFriend = false, this.avatar});
   final String id;
   final String username;
   final bool isFriend;
+
+  /// Miniatura JPEG en base64 de su foto de perfil (migración 015).
+  final String? avatar;
+  Person copyWith({required bool isFriend}) =>
+      Person(id, username, isFriend: isFriend, avatar: avatar);
   String get handle => '@$username';
 }
 
@@ -85,7 +90,8 @@ class Accounts {
   static List<Person> _people(Object? rows) => [
         for (final r in rows as List)
           Person('${r['user_id']}', '${r['username']}',
-              isFriend: r['is_friend'] != false),
+              isFriend: r['is_friend'] != false,
+              avatar: r['avatar'] as String?),
       ];
 
   Future<String?> myUsername() =>
@@ -119,6 +125,16 @@ class Accounts {
 
   Future<List<Person>> friends() =>
       _guard(() async => _people(await _client.rpc('my_friends')));
+
+  /// Publica la miniatura de tu foto (null la quita). Sin la migración 015
+  /// no hace nada: tus amigos siguen viendo tu inicial.
+  Future<void> setAvatar(String? thumb) async {
+    try {
+      await _client.rpc('set_avatar', params: {'p_avatar': thumb});
+    } on PostgrestException catch (e) {
+      if (!_missingMigration(e)) throw accountError(e);
+    }
+  }
 
   Future<void> addFriend(String id) =>
       _guard(() => _client.rpc('add_friend', params: {'p_user': id}));

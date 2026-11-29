@@ -2,6 +2,34 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [4.1.0] — 2026-11-29
+
+| | |
+|:-:|:-:|
+| <img src="https://raw.githubusercontent.com/rafaeldb22/Oganesson-TakeNotes/main/docs/dates.gif" width="380" alt="New date sheet"> | <img src="https://raw.githubusercontent.com/rafaeldb22/Oganesson-TakeNotes/main/docs/smart-dates.gif" width="380" alt="Dates written in words"> |
+| **A calmer date sheet**: calendar on top, settings as rows that open only when needed | **Write the date in words**: "Dentist tomorrow at 5" becomes a task for tomorrow at 17:00 |
+
+### Added
+- **Dates in plain words** (like Todoist and TickTick), in Spanish and English: today, tomorrow, weekdays,
+  "in 3 days", "next week", "24 Dec", "15/12" and times ("at 5", "17:30", "at 5pm"). The quick note
+  (Ctrl+Alt+N) shows the date it found as a chip (✕ to ignore it); a new note whose title says a date
+  offers **Set date** with one tap.
+- **Whiteboard gestures** (like Procreate): double-tap with two fingers to **undo**, tap with three
+  fingers to **redo**.
+- **Friends see your profile photo** (in the friends list and in search). Needs migration 015.
+- **Pomodoro notification on Android** with a **progress bar**, the time left, the round, Pause and Skip.
+  Tapping it opens the pomodoro.
+
+### Changed
+- **The date sheet is redesigned**: quick picks and the calendar first; Time, Several days, Reminders,
+  Repeat and To complete are rows with their value on the right, and only open when you tap them.
+- **No tomato on the phone**: the pomodoro lives in its notification (the tomato stays on PC).
+- **Sending only a photo or file to the AI** no longer asks "What is in this file?": it uses what you
+  asked before in the chat.
+
+### Fixed
+- A note without dates opened the date sheet in "Several days" instead of a single day.
+
 ## [4.0.0] — 2026-11-28
 
 Oganesson 4.0 brings together everything from the 3.x series plus a final polish pass.

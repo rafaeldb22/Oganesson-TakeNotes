@@ -40,6 +40,17 @@
   <img src="docs/screenshot-calendar.png" width="49%" alt="Note editor (Sepia light theme)">
 </p>
 
+## New in 4.1
+
+<table>
+  <tr>
+    <td align="center" width="50%"><img src="docs/dates.gif" alt="The date sheet: quick picks, calendar and rows for time, several days, reminders and repeat that open when tapped"><br><sub><b>A calmer date sheet</b> — calendar first; time, reminders and repeat are rows that open only when you need them</sub></td>
+    <td align="center" width="50%"><img src="docs/smart-dates.gif" alt="Typing 'Dentista mañana a las 5' in the quick note shows a 'tomorrow, 17:00' chip"><br><sub><b>Dates in plain words</b> — "Dentist tomorrow at 5" becomes a task for tomorrow at 17:00, in Spanish or English</sub></td>
+  </tr>
+</table>
+
+Also new: **two-finger double tap to undo** on the whiteboard (three-finger tap to redo), **friends see your profile photo**, a **pomodoro notification with a progress bar** on Android (no tomato on the phone), and photos sent alone to the AI now follow what you asked before.
+
 ## New in 4.0
 
 <table>

@@ -4,8 +4,10 @@ import 'package:flutter_animate/flutter_animate.dart';
 
 import '../data/note_factory.dart';
 import '../data/notes_repository.dart';
+import '../data/smart_date.dart';
 import '../models/note.dart';
 import 'anim.dart';
+import 'format.dart' show fechaYHora;
 import 'i18n.dart';
 import 'text_menu.dart';
 import 'theme.dart';
@@ -81,10 +83,45 @@ class _QuickCaptureState extends State<QuickCapture> {
     Navigator.of(context).pop();
   }
 
+  /// La fecha escrita con palabras se ignora si se quita el chip.
+  bool _ignoreDate = false;
+
+  SmartDate? get _date {
+    if (_ignoreDate) return null;
+    final t = _text.text.trimLeft();
+    final cut = t.indexOf('\n');
+    return parseSmartDate(cut == -1 ? t : t.substring(0, cut));
+  }
+
   void _save() {
     if (_done || _text.text.trim().isEmpty) return;
     _done = true;
-    Navigator.of(context).pop(createNoteFrom(widget.repo, text: _text.text));
+    final date = _date;
+    var text = _text.text.trimLeft();
+    if (date != null) {
+      final cut = text.indexOf('\n');
+      text = date.title + (cut == -1 ? '' : text.substring(cut));
+    }
+    final n = createNoteFrom(widget.repo, text: text);
+    if (n != null && date != null) applySmartDate(widget.repo, n.id, date);
+    Navigator.of(context).pop(n == null ? null : widget.repo.byId(n.id));
+  }
+
+  /// Chip con la fecha detectada ("mañana, 17:00"); la ✕ la descarta.
+  Widget _dateChip(NotasColors p) {
+    final d = _date;
+    if (d == null) return const SizedBox.shrink(key: ValueKey('sin-fecha'));
+    final label = fechaYHora(d.due, hasTime: d.hasTime);
+    return InputChip(
+      key: ValueKey(label),
+      avatar: Icon(Icons.event_available_rounded, size: 17, color: p.accent),
+      label: Text(label),
+      tooltip: tr('Fecha detectada: se pondrá como tarea'),
+      deleteIcon: const Icon(Icons.close_rounded, size: 16),
+      onDeleted: () => setState(() => _ignoreDate = true),
+      side: BorderSide(color: p.accent.withValues(alpha: 0.5)),
+      backgroundColor: p.accent.withValues(alpha: 0.1),
+    );
   }
 
   @override
@@ -137,6 +174,22 @@ class _QuickCaptureState extends State<QuickCapture> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: AnimatedSwitcher(
+                        duration: Anim.medium,
+                        transitionBuilder: (c, a) => FadeTransition(
+                            opacity: a,
+                            child: ScaleTransition(
+                                scale: Tween(begin: 0.85, end: 1.0).animate(
+                                    CurvedAnimation(
+                                        parent: a, curve: Curves.easeOutBack)),
+                                child: c)),
+                        child: _dateChip(p),
+                      ),
+                    ),
+                  ),
                   TextButton(onPressed: _cancel, child: Text(tr('Cancelar'))),
                   const SizedBox(width: 6),
                   FilledButton(

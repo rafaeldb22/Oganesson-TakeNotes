@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -536,6 +537,8 @@ class _PomodoroStack extends StatelessWidget {
           listenable: pomo,
           builder: (context, _) {
             final narrow = MediaQuery.sizeOf(context).width < 420;
+            // En el móvil no hay tomate: el tiempo va en la notificación.
+            final tomato = defaultTargetPlatform != TargetPlatform.android;
             return Stack(children: [
               // Tocar fuera lo cierra.
               if (open)
@@ -548,7 +551,7 @@ class _PomodoroStack extends StatelessWidget {
               Positioned(
                 right: narrow ? 12 : 18,
                 left: narrow ? 12 : null,
-                bottom: pomo.active ? 146 : 18,
+                bottom: pomo.active && tomato ? 146 : 18,
                 child: SafeArea(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 320),
@@ -570,14 +573,16 @@ class _PomodoroStack extends StatelessWidget {
                   ),
                 ),
               ),
-              Positioned(
-                right: 18,
-                bottom: 18,
-                child: SafeArea(
-                  child: PomodoroTomato(
-                      onTap: () => pomodoroPanel.value = !pomodoroPanel.value),
+              if (tomato)
+                Positioned(
+                  right: 18,
+                  bottom: 18,
+                  child: SafeArea(
+                    child: PomodoroTomato(
+                        onTap: () =>
+                            pomodoroPanel.value = !pomodoroPanel.value),
+                  ),
                 ),
-              ),
             ]);
           },
         ),

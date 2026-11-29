@@ -1,9 +1,13 @@
-import 'dart:typed_data';
+import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config.dart';
+import '../data/accounts.dart';
 import '../data/note_images.dart';
 import 'friends_sheet.dart' show PersonAvatar;
 
@@ -17,6 +21,38 @@ String? myAvatarSrc() {
     return v is String && v.isNotEmpty ? v : null;
   } catch (_) {
     return null;
+  }
+}
+
+/// Miniatura cuadrada (128 px, JPEG en base64) que ven tus amigos. Se
+/// ejecuta con `compute`.
+String? avatarThumb(Uint8List raw) {
+  final decoded = img.decodeImage(raw);
+  if (decoded == null) return null;
+  final square = img.copyResizeCropSquare(img.bakeOrientation(decoded),
+      size: 128, interpolation: img.Interpolation.cubic);
+  return base64Encode(img.encodeJpg(square, quality: 78));
+}
+
+/// Publica tu foto actual (o su ausencia) para tus amigos, una vez por foto.
+Future<void> shareMyAvatar(Accounts api, {Uint8List? bytes}) async {
+  if (AppConfig.demo) return;
+  final src = myAvatarSrc();
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    const key = 'avatar_compartido';
+    if (bytes == null && prefs.getString(key) == (src ?? '')) return;
+    String? thumb;
+    if (src != null) {
+      final raw =
+          bytes ?? await NoteImages.instance.load(NoteImages.pathOf(src));
+      if (raw == null) return;
+      thumb = await compute(avatarThumb, raw);
+    }
+    await api.setAvatar(thumb);
+    await prefs.setString(key, src ?? '');
+  } catch (e) {
+    debugPrint('Foto para los amigos: $e');
   }
 }
 

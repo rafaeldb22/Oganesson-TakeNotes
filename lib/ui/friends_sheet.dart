@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -8,6 +10,7 @@ import '../data/accounts.dart';
 import '../data/notes_repository.dart';
 import 'anim.dart';
 import 'i18n.dart';
+import 'my_avatar.dart';
 import 'text_menu.dart';
 import 'theme.dart';
 
@@ -59,6 +62,8 @@ class _FriendsSheetState extends State<_FriendsSheet> {
   }
 
   Future<void> _load() async {
+    // Las fotos puestas antes de la 4.1 se publican ahora para tus amigos.
+    unawaited(shareMyAvatar(_api));
     try {
       final me = await _api.myUsername();
       final friends = await _api.friends();
@@ -123,7 +128,7 @@ class _FriendsSheetState extends State<_FriendsSheet> {
           _friends = friends;
           _results = [
             for (final r in _results)
-              r.id == x.id ? Person(r.id, r.username, isFriend: true) : r,
+              r.id == x.id ? r.copyWith(isFriend: true) : r,
           ];
         });
       });
@@ -136,7 +141,7 @@ class _FriendsSheetState extends State<_FriendsSheet> {
           _friends = friends;
           _results = [
             for (final r in _results)
-              r.id == x.id ? Person(r.id, r.username) : r,
+              r.id == x.id ? r.copyWith(isFriend: false) : r,
           ];
         });
       });
@@ -163,7 +168,7 @@ class _FriendsSheetState extends State<_FriendsSheet> {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           contentPadding: const EdgeInsets.only(left: 10, right: 4),
-          leading: PersonAvatar(name: x.username),
+          leading: PersonAvatar(name: x.username, photo: x.avatar),
           title: Text(x.handle, maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: inResults && x.isFriend
               ? Icon(Icons.check_rounded, color: p.accent, size: 20)
@@ -214,7 +219,7 @@ class _FriendsSheetState extends State<_FriendsSheet> {
               borderRadius: BorderRadius.circular(20),
             ),
             child: Row(children: [
-              PersonAvatar(name: _username ?? '?', radius: 26),
+              MyAvatar(name: _username ?? '?', radius: 26),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -318,11 +323,26 @@ class _FriendsSheetState extends State<_FriendsSheet> {
   }
 }
 
-/// Inicial del @nombre en un círculo.
+/// Foto de la persona (miniatura en base64) o, sin ella, la inicial de su
+/// @nombre en un círculo.
 class PersonAvatar extends StatelessWidget {
-  const PersonAvatar({super.key, required this.name, this.radius = 16});
+  const PersonAvatar(
+      {super.key, required this.name, this.radius = 16, this.photo});
   final String name;
   final double radius;
+  final String? photo;
+
+  static final _decoded = <String, Uint8List?>{};
+  static Uint8List? _bytes(String? b64) {
+    if (b64 == null || b64.isEmpty) return null;
+    return _decoded.putIfAbsent(b64, () {
+      try {
+        return base64Decode(b64);
+      } catch (_) {
+        return null;
+      }
+    });
+  }
 
   static const _tones = [
     Color(0xFF3E7BFA),
@@ -336,6 +356,18 @@ class PersonAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bytes = _bytes(photo);
+    if (bytes != null) {
+      return ClipOval(
+        child: Image.memory(bytes,
+            width: radius * 2,
+            height: radius * 2,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) =>
+                PersonAvatar(name: name, radius: radius)),
+      );
+    }
     final clean = name.startsWith('@') ? name.substring(1) : name;
     // Cada persona con su color (siempre el mismo para el mismo nombre).
     final c = _tones[clean.codeUnits.fold(0, (a, b) => a + b) % _tones.length];

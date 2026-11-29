@@ -85,7 +85,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
       if (mounted) setState(() {});
     }));
     // Nota nueva en el calendario: lo normal es un solo día.
-    _oneDay = n?.isSingleDay ?? (n?.dueAt == null);
+    _oneDay = n == null || n.dueAt == null || n.isSingleDay;
     // Sin hora clave salvo que la nota ya tenga una hora exacta.
     _allDay = n?.dueAt == null || n!.isAllDay;
     final now = DateTime.now();
@@ -192,10 +192,27 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
     Navigator.pop(context);
   }
 
+  /// Abierta: 'avisos' o 'repetir' (una sola a la vez, como en TickTick).
+  String? _open;
+
+  void _toggle(String id) => setState(() => _open = _open == id ? null : id);
+
+  List<(String?, String)> get _repeats => [
+        (null, tr('Nunca')),
+        (RepeatRule.daily.id, tr('Cada día')),
+        (RepeatRule.weekdays.id, tr('Laborables')),
+        (RepeatRule.weekly.id, tr('Cada semana')),
+        (RepeatRule.monthly.id, tr('Cada mes')),
+        (RepeatRule.yearly.id, tr('Cada año')),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final hadSchedule = widget.repo.byId(widget.noteId)?.dueAt != null;
     final accent = Palette.accent(context);
+    final p = Palette.of(context);
+    String hm(DateTime x) => '${x.hour}:${x.minute.toString().padLeft(2, '0')}';
+    final days = _d(_end).difference(_d(_start)).inDays + 1;
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -237,102 +254,9 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
-            _Segmented(
-              options: [tr('Un día'), tr('Varios días')],
-              icons: const [Icons.today_rounded, Icons.date_range_rounded],
-              value: _oneDay ? 0 : 1,
-              onChanged: (i) => _setOneDay(i == 0),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _ToggleChip(
-                  key: const ValueKey('todo-el-dia'),
-                  icon: _allDay
-                      ? Icons.wb_sunny_outlined
-                      : Icons.schedule_rounded,
-                  label: _allDay ? tr('Todo el día') : tr('Con hora'),
-                  on: !_allDay,
-                  onTap: () => _setAllDay(!_allDay),
-                ),
-                _ToggleChip(
-                  icon: _checkable
-                      ? Icons.task_alt_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  label: tr('Para completar'),
-                  on: _checkable,
-                  onTap: () => setState(() => _checkable = !_checkable),
-                ),
-              ],
-            ),
-            AnimatedSize(
-              duration: Anim.medium,
-              curve: Anim.curve,
-              alignment: Alignment.topLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6, bottom: 4),
-                child: Text(
-                  _checkable
-                      ? tr(
-                          'Tarea: se marca como hecha y luego pasa a Completadas.')
-                      : tr('Solo calendario: con avisos, sin completar.'),
-                  key: ValueKey(_checkable),
-                  style: TextStyle(
-                      fontSize: 12.5, color: Palette.secondary(context)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 4),
-            _AlertsPicker(
-              allDay: _allDay,
-              value: _alerts,
-              onChanged: (v) => setState(() => _alerts = v),
-            ),
-            const SizedBox(height: 10),
-            // Inicio / fin: tocar uno para editarlo.
-            Row(
-              children: [
-                if (!_oneDay) ...[
-                  Expanded(
-                    child: _EdgeCard(
-                      label: tr('Empieza'),
-                      icon: Icons.play_arrow_rounded,
-                      value: _start,
-                      allDay: _allDay,
-                      active: _editing == _Edge.start,
-                      color: fuseStops.first,
-                      onTap: () => setState(() {
-                        _editing = _Edge.start;
-                        _month = DateTime(_start.year, _start.month);
-                      }),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Icon(Icons.arrow_forward_rounded,
-                        size: 18, color: Palette.secondary(context)),
-                  ),
-                ],
-                Expanded(
-                  child: _EdgeCard(
-                    label: _oneDay ? tr('Día') : tr('Termina'),
-                    icon: Icons.flag_rounded,
-                    value: _end,
-                    allDay: _allDay,
-                    active: _editing == _Edge.end,
-                    color: fuseStops.last,
-                    onTap: () => setState(() {
-                      _editing = _Edge.end;
-                      _month = DateTime(_end.year, _end.month);
-                    }),
-                  ),
-                ),
-              ],
-            ),
             const SizedBox(height: 12),
+            // Como en TickTick y Todoist: atajos y calendario arriba; el
+            // resto son filas que solo se abren si hacen falta.
             _Presets(onPick: (day) {
               setState(() {
                 _editing = _Edge.end;
@@ -340,7 +264,53 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
               });
               _pickDay(day);
             }),
-            const SizedBox(height: 12),
+            AnimatedSize(
+              duration: Anim.medium,
+              curve: Anim.curve,
+              alignment: Alignment.topCenter,
+              child: _oneDay
+                  ? const SizedBox(width: double.infinity, height: 10)
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 10, bottom: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _EdgeCard(
+                              label: tr('Empieza'),
+                              icon: Icons.play_arrow_rounded,
+                              value: _start,
+                              allDay: _allDay,
+                              active: _editing == _Edge.start,
+                              color: fuseStops.first,
+                              onTap: () => setState(() {
+                                _editing = _Edge.start;
+                                _month = DateTime(_start.year, _start.month);
+                              }),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Icon(Icons.arrow_forward_rounded,
+                                size: 18, color: Palette.secondary(context)),
+                          ),
+                          Expanded(
+                            child: _EdgeCard(
+                              label: tr('Termina'),
+                              icon: Icons.flag_rounded,
+                              value: _end,
+                              allDay: _allDay,
+                              active: _editing == _Edge.end,
+                              color: fuseStops.last,
+                              onTap: () => setState(() {
+                                _editing = _Edge.end;
+                                _month = DateTime(_end.year, _end.month);
+                              }),
+                            ),
+                          ),
+                        ],
+                      ).animate().fadeIn(duration: Anim.medium),
+                    ),
+            ),
             _MiniCalendar(
               month: _month,
               start: _d(_start),
@@ -349,63 +319,110 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
               onMonth: (m) => setState(() => _month = m),
               onPick: _pickDay,
             ),
-            AnimatedSize(
-              duration: Anim.medium,
-              curve: Anim.curve,
-              alignment: Alignment.topCenter,
-              child: _allDay
-                  ? const SizedBox(width: double.infinity)
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: _TimeWheel(
-                        key: ValueKey(_editing),
-                        value: _current,
-                        onChanged: (t) => _setCurrent(DateTime(_current.year,
-                            _current.month, _current.day, t.hour, t.minute)),
-                      ).animate().fadeIn(duration: Anim.medium),
-                    ),
-            ),
-            if (!_oneDay) ...[
-              const SizedBox(height: 14),
-              _Preview(start: _savedStart, end: _savedEnd),
-            ],
             const SizedBox(height: 12),
-            Text(tr('Repetir'),
-                style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: Palette.secondary(context))),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: [
-                for (final (id, label) in <(String?, String)>[
-                  (null, tr('Nunca')),
-                  (RepeatRule.daily.id, tr('Cada día')),
-                  (RepeatRule.weekdays.id, tr('Laborables')),
-                  (RepeatRule.weekly.id, tr('Cada semana')),
-                  (RepeatRule.monthly.id, tr('Cada mes')),
-                  (RepeatRule.yearly.id, tr('Cada año')),
-                ])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: _repeat == id,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => _repeat = id),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => showReminderSettings(context),
-                icon: const Icon(Icons.notifications_active_outlined, size: 18),
-                label: Text(tr('Elegir cuándo avisarme')),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: p.background,
+                borderRadius: BorderRadius.circular(18),
               ),
+              child: Column(children: [
+                _OptionRow(
+                  icon: Icons.schedule_rounded,
+                  title: tr('Hora'),
+                  value: _allDay
+                      ? tr('Todo el día')
+                      : (_oneDay ? hm(_end) : '${hm(_start)} – ${hm(_end)}'),
+                  trailing:
+                      Switch(value: !_allDay, onChanged: (v) => _setAllDay(!v)),
+                  onTap: () => _setAllDay(!_allDay),
+                  body: _allDay
+                      ? null
+                      : _TimeWheel(
+                          key: ValueKey(_editing),
+                          value: _current,
+                          onChanged: (t) => _setCurrent(DateTime(_current.year,
+                              _current.month, _current.day, t.hour, t.minute)),
+                        ),
+                ),
+                _OptionRow(
+                  icon: Icons.date_range_rounded,
+                  title: tr('Varios días'),
+                  value: _oneDay ? null : trn(days, '{0} día', '{0} días'),
+                  trailing:
+                      Switch(value: !_oneDay, onChanged: (v) => _setOneDay(!v)),
+                  onTap: () => _setOneDay(!_oneDay),
+                  body: _oneDay
+                      ? null
+                      : _Preview(start: _savedStart, end: _savedEnd),
+                ),
+                _OptionRow(
+                  icon: Icons.notifications_active_outlined,
+                  title: tr('Avisos'),
+                  value: _AlertsPicker.summary(_alerts, _allDay),
+                  open: _open == 'avisos',
+                  onTap: () => _toggle('avisos'),
+                  body: _open != 'avisos'
+                      ? null
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _AlertsPicker(
+                              allDay: _allDay,
+                              value: _alerts,
+                              onChanged: (v) => setState(() => _alerts = v),
+                            ),
+                            TextButton.icon(
+                              onPressed: () => showReminderSettings(context),
+                              icon: const Icon(Icons.tune_rounded, size: 17),
+                              label: Text(tr('Elegir cuándo avisarme')),
+                            ),
+                          ],
+                        ),
+                ),
+                _OptionRow(
+                  icon: Icons.repeat_rounded,
+                  title: tr('Repetir'),
+                  value: _repeats
+                      .firstWhere((r) => r.$1 == _repeat,
+                          orElse: () => _repeats.first)
+                      .$2,
+                  open: _open == 'repetir',
+                  onTap: () => _toggle('repetir'),
+                  body: _open != 'repetir'
+                      ? null
+                      : Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            for (final (id, label) in _repeats)
+                              ChoiceChip(
+                                label: Text(label),
+                                selected: _repeat == id,
+                                showCheckmark: false,
+                                onSelected: (_) => setState(() {
+                                  _repeat = id;
+                                  _open = null;
+                                }),
+                              ),
+                          ],
+                        ),
+                ),
+                _OptionRow(
+                  icon: Icons.task_alt_rounded,
+                  title: tr('Para completar'),
+                  subtitle: _checkable
+                      ? tr(
+                          'Tarea: se marca como hecha y luego pasa a Completadas.')
+                      : tr('Solo calendario: con avisos, sin completar.'),
+                  trailing: Switch(
+                      value: _checkable,
+                      onChanged: (v) => setState(() => _checkable = v)),
+                  onTap: () => setState(() => _checkable = !_checkable),
+                  last: true,
+                ),
+              ]),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 14),
             Row(
               children: [
                 if (hadSchedule)
@@ -439,100 +456,125 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
   }
 }
 
-/// Selector de dos o más opciones con una pastilla que se desliza.
-class _Segmented extends StatelessWidget {
-  const _Segmented({
-    required this.options,
-    required this.icons,
-    required this.value,
-    required this.onChanged,
+/// Fila de opciones (como los ajustes de iOS): icono, nombre, valor a la
+/// derecha y, si hace falta, su contenido desplegado debajo.
+class _OptionRow extends StatelessWidget {
+  const _OptionRow({
+    required this.icon,
+    required this.title,
+    required this.onTap,
+    this.value,
+    this.subtitle,
+    this.trailing,
+    this.open,
+    this.body,
+    this.last = false,
   });
-  final List<String> options;
-  final List<IconData> icons;
-  final int value;
-  final ValueChanged<int> onChanged;
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+  final String? value;
+  final String? subtitle;
+  final Widget? trailing;
+
+  /// Con valor: fila que se despliega (con una flecha que gira).
+  final bool? open;
+  final Widget? body;
+  final bool last;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
-    return Container(
-      height: 46,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: p.background,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: LayoutBuilder(builder: (context, c) {
-        final w = c.maxWidth / options.length;
-        return Stack(children: [
-          AnimatedPositioned(
-            duration: Anim.medium,
-            curve: Curves.easeOutBack,
-            left: w * value,
-            top: 0,
-            bottom: 0,
-            width: w,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: BorderRadius.circular(11),
-                boxShadow: [
-                  BoxShadow(
-                      color:
-                          Theme.of(context).shadowColor.withValues(alpha: 0.12),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2)),
-                ],
-              ),
-            ),
-          ),
-          // Ocupa todo el alto: el texto queda centrado en la pastilla (antes
-          // se quedaba pegado arriba).
-          Positioned.fill(
-            child:
-                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (var i = 0; i < options.length; i++)
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(12, 8, trailing == null ? 12 : 4, 8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Row(children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: p.accent.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(icon, size: 17, color: p.accent),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onChanged(i),
-                    child: Center(
-                      child: AnimatedDefaultTextStyle(
-                        duration: Anim.fast,
-                        // Con la letra de la app (un TextStyle suelto la perdía).
-                        style: DefaultTextStyle.of(context).style.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color: i == value ? p.accent : p.secondary,
-                            ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            AnimatedScale(
-                              duration: Anim.medium,
-                              curve: Curves.easeOutBack,
-                              scale: i == value ? 1.12 : 1,
-                              child: Icon(icons[i],
-                                  size: 18,
-                                  color: i == value ? p.accent : p.secondary),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(options[i]),
-                          ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(title,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (subtitle != null)
+                        AnimatedSwitcher(
+                          duration: Anim.fast,
+                          child: Text(subtitle!,
+                              key: ValueKey(subtitle),
+                              style:
+                                  TextStyle(fontSize: 12, color: p.secondary)),
                         ),
-                      ),
-                    ),
+                    ],
                   ),
                 ),
-            ]),
+                if (value != null)
+                  ConstrainedBox(
+                    // El título se queda el resto: el interruptor, a la derecha.
+                    constraints: const BoxConstraints(maxWidth: 150),
+                    child: AnimatedSwitcher(
+                      duration: Anim.fast,
+                      child: Text(value!,
+                          key: ValueKey(value),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: TextStyle(
+                              color: p.secondary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13.5)),
+                    ),
+                  ),
+                if (trailing != null)
+                  trailing!
+                else if (open != null) ...[
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: open! ? 0.25 : 0,
+                    duration: Anim.medium,
+                    curve: Anim.curve,
+                    child: Icon(Icons.chevron_right_rounded,
+                        size: 20, color: p.secondary),
+                  ),
+                ],
+              ]),
+            ),
           ),
-        ]);
-      }),
+        ),
+        AnimatedSize(
+          duration: Anim.medium,
+          curve: Anim.curve,
+          alignment: Alignment.topCenter,
+          child: body == null
+              ? const SizedBox(width: double.infinity)
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                  child: body!.animate().fadeIn(duration: Anim.medium),
+                ),
+        ),
+        if (!last)
+          Divider(height: 1, thickness: 1, indent: 54, color: p.separator),
+      ],
     );
   }
 }
 
-/// Opción que se enciende y se apaga (con color y un pequeño rebote).
 /// Avisos de la tarea, como en TickTick o Todoist: varios a la vez con un
 /// toque, "Por defecto" (lo de Ajustes → Avisos) o "Sin avisos".
 class _AlertsPicker extends StatelessWidget {
@@ -560,11 +602,22 @@ class _AlertsPicker extends StatelessWidget {
     (10080, '1 semana antes'),
   ];
 
+  /// "Por defecto" · "3 avisos" · "Sin avisos" (va en la fila de Avisos).
+  static String summary(Set<int>? v, bool allDay) {
+    final prefs = Reminders.instance.prefs;
+    if (v == null) return tr('Por defecto');
+    if (v.isEmpty) return tr('Sin avisos');
+    if (allDay && v.length == 1) {
+      return trf('A las {0}',
+          ['${prefs.hour}:${prefs.minute.toString().padLeft(2, '0')}']);
+    }
+    return trn(v.length, '{0} aviso', '{0} avisos');
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final v = value;
-    final prefs = Reminders.instance.prefs;
     final options = allDay ? _days : _timed;
     void toggle(int m) {
       final next = {...?v}..remove(-1);
@@ -612,35 +665,6 @@ class _AlertsPicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(children: [
-          Icon(Icons.notifications_active_outlined,
-              size: 17, color: p.secondary),
-          const SizedBox(width: 6),
-          Text(tr('Avisos'),
-              style: const TextStyle(fontWeight: FontWeight.w800)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: Anim.fast,
-              child: Text(
-                key: ValueKey('$v|$allDay'),
-                v == null
-                    ? tr('Los de Ajustes → Avisos')
-                    : v.isEmpty
-                        ? tr('Esta tarea no avisará')
-                        : (allDay
-                            ? trf('A las {0}', [
-                                '${prefs.hour}:${prefs.minute.toString().padLeft(2, '0')}'
-                              ])
-                            : trn(v.length, '{0} aviso', '{0} avisos')),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: p.secondary),
-              ),
-            ),
-          ),
-        ]),
-        const SizedBox(height: 8),
         Wrap(spacing: 6, runSpacing: 6, children: [
           chip(tr('Por defecto'), v == null, () => onChanged(null),
               icon: Icons.auto_mode_rounded),
@@ -650,64 +674,6 @@ class _AlertsPicker extends StatelessWidget {
               icon: Icons.notifications_off_outlined),
         ]),
       ],
-    );
-  }
-}
-
-class _ToggleChip extends StatelessWidget {
-  const _ToggleChip({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.on,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    return Bouncy(
-      pressedScale: 0.94,
-      child: AnimatedContainer(
-        duration: Anim.medium,
-        curve: Anim.curve,
-        decoration: BoxDecoration(
-          color: on ? p.accent.withValues(alpha: 0.14) : p.background,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-              color: on ? p.accent.withValues(alpha: 0.6) : Colors.transparent,
-              width: 1.4),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              AnimatedSwitcher(
-                duration: Anim.medium,
-                transitionBuilder: (c, a) => ScaleTransition(
-                    scale:
-                        CurvedAnimation(parent: a, curve: Curves.easeOutBack),
-                    child: c),
-                child: Icon(icon,
-                    key: ValueKey(icon),
-                    size: 18,
-                    color: on ? p.accent : p.secondary),
-              ),
-              const SizedBox(width: 7),
-              Text(label,
-                  style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: on ? p.accent : null)),
-            ]),
-          ),
-        ),
-      ),
     );
   }
 }

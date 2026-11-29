@@ -89,6 +89,11 @@ String fechaDia(DateTime when) {
   return _en ? '$wd, $month ${d.day}$year' : '$wd ${d.day} $month$year';
 }
 
+/// "mañana, 17:00" o "vie 5 dic" (sin hora).
+String fechaYHora(DateTime when, {required bool hasTime}) => hasTime
+    ? '${fechaDia(when)}, ${when.hour}:${when.minute.toString().padLeft(2, '0')}'
+    : fechaDia(when);
+
 String textStats(String text) {
   final t = text.replaceAll('￼', '');
   final words = RegExp(r'\S+').allMatches(t).length;

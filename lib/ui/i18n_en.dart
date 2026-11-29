@@ -1353,7 +1353,6 @@ const enStrings = <String, String>{
   'No se pudo guardar. Revisa la conexión.':
       'Could not save. Check your connection.',
   'Amigos': 'Friends',
-  '¿Qué hay en esta foto?': 'What is in this photo?',
   'Mirando las fotos…': 'Looking at the photos…',
   'Adjuntar fotos': 'Attach photos',
   'Soltar aquí: fuera de carpetas': 'Drop here: out of folders',
@@ -1383,7 +1382,6 @@ const enStrings = <String, String>{
   'Toca para cambiarla': 'Tap to change it',
   'Añade una foto': 'Add a photo',
   'Quitar la foto': 'Remove photo',
-  '¿Qué hay en este archivo?': 'What is in this file?',
   'Fotos': 'Photos',
   'Archivos': 'Files',
   'PDF, Word, Excel, texto, audio…': 'PDF, Word, Excel, text, audio…',
@@ -1441,4 +1439,9 @@ const enStrings = <String, String>{
   'Óxido': 'Rust',
   'Colores del tema {0} · también cambia su mecha de tiempo.':
       '{0} theme colours · also changes its time bar.',
+  'Quedan {0} min': '{0} min left',
+  'Fecha puesta: {0}': 'Date set: {0}',
+  'Poner fecha: {0}': 'Set date: {0}',
+  'Fecha detectada: se pondrá como tarea': 'Date detected: it will be saved as a task',
+  'Hora': 'Time',
 };

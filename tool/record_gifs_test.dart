@@ -28,6 +28,7 @@ import 'package:notas/ui/logo.dart';
 import 'package:notas/ui/new_note_icon.dart';
 import 'package:notas/ui/note_image.dart';
 import 'package:notas/ui/notes_home.dart';
+import 'package:notas/ui/quick_capture.dart';
 import 'package:notas/ui/reminder_settings.dart';
 import 'package:notas/ui/shortcuts_sheet.dart';
 import 'package:notas/ui/theme.dart';
@@ -1014,11 +1015,11 @@ void main() {
     await _cleanUp(tester, repo);
   });
 
-  testWidgets('GIF 4.0: avisos por tarea', (tester) async {
+  testWidgets('GIF 4.1: hoja de fechas', (tester) async {
     _setSize(tester, const Size(560, 860));
     addTearDown(tester.view.reset);
     final repo = _demoRepo();
-    final note = repo.notes.firstWhere((n) => n.isTemporal);
+    final note = repo.createNote(); // sin fechas: un día, todo el día
     final rec = _Recorder(tester, pixelRatio: 0.7, stepMs: 80);
     await tester.pumpWidget(_app(
         buildTheme(themeById('matcha'), Brightness.light),
@@ -1039,15 +1040,44 @@ void main() {
     Future<void> chip(Pattern text) async {
       final f = find.textContaining(text);
       if (f.evaluate().isEmpty) return;
+      await tester.ensureVisible(f.first);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(f.first);
       await rec.hold(700);
     }
 
+    // 4.1: la hoja de fechas con filas que se despliegan.
+    await chip(RegExp(r'^(Tomorrow|Mañana)$'));
+    await chip(RegExp(r'^(Time|Hora)$'));
+    await rec.hold(500);
+    await chip(RegExp(r'^(Time|Hora)$'));
+    await chip(RegExp(r'^(Reminders|Avisos)$'));
     await chip(RegExp(r'^(1 day before|1 día antes)$'));
     await chip(RegExp(r'^(Same day|El mismo día)$'));
-    await chip(RegExp(r'^(1 week before|1 semana antes)$'));
+    await chip(RegExp(r'^(Repeat|Repetir)$'));
+    await chip(RegExp(r'^(Every week|Cada semana)$'));
     await rec.hold(1200);
-    rec.save('docs/task-reminders.gif');
+    rec.save('docs/dates.gif');
+    await _cleanUp(tester, repo);
+  });
+
+  testWidgets('GIF 4.1: fechas escritas con palabras', (tester) async {
+    _setSize(tester, const Size(560, 300));
+    addTearDown(tester.view.reset);
+    final repo = _demoRepo();
+    final rec = _Recorder(tester, pixelRatio: 0.85, stepMs: 70);
+    await tester.pumpWidget(_app(buildTheme(themeById('oceano'), Brightness.dark),
+        QuickCapture(repo: repo),
+        boundary: _root));
+    await tester.pump(const Duration(milliseconds: 600));
+    await rec.hold(500);
+    const text = 'Dentista mañana a las 5';
+    for (var i = 1; i <= text.length; i++) {
+      await tester.enterText(find.byType(TextField), text.substring(0, i));
+      await rec.frame(2);
+    }
+    await rec.hold(2200);
+    rec.save('docs/smart-dates.gif');
     await _cleanUp(tester, repo);
   });
 

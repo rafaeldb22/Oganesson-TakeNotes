@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -97,6 +99,7 @@ class _AccountScreenState extends State<_AccountScreen> {
       if (src == null) throw StateError('imagen');
       await Supabase.instance.client.auth
           .updateUser(UserAttributes(data: {'avatar': src}));
+      unawaited(shareMyAvatar(_api, bytes: bytes));
       if (mounted) {
         showToast(context, tr('Foto de perfil cambiada'),
             icon: Icons.check_circle_outline_rounded);
@@ -117,6 +120,7 @@ class _AccountScreenState extends State<_AccountScreen> {
     try {
       await Supabase.instance.client.auth
           .updateUser(UserAttributes(data: {'avatar': null}));
+      unawaited(shareMyAvatar(_api));
       if (mounted) setState(() {});
     } catch (_) {}
   }

@@ -244,6 +244,14 @@ that it still arrives. On Windows, check toasts are enabled first:
   events via `repo.syncGoogleEvents`. Android needs its own OAuth client (package com.rafa.notas + SHA-1 of
   platform/android/debug.keystore).
 
+- 4.1: `lib/data/smart_date.dart` (`parseSmartDate`: dates in words, es/en; tests in
+  `test/smart_date_test.dart`), applied with `applySmartDate` (`note_factory.dart`) from the quick note
+  chip and the editor's `_SmartDateHint` (new notes only, < 30 min old). Friends' photos: migration 015
+  (`profiles.avatar`, 128 px JPEG base64 thumbnail set by `shareMyAvatar` in `my_avatar.dart`; the full
+  photo stays private in Storage). Whiteboard multi-finger taps: `_multiTap` in `whiteboard.dart`.
+  On Android there is no pomodoro tomato (`_PomodoroStack`); the notification carries a progress bar,
+  refreshed every 1 % (`PomodoroSync._progress`), and tapping it opens the panel (payload `pomodoro`).
+
 ## Conventions
 
 - Bump `version:` in `pubspec.yaml` and add a section to `CHANGELOG.md` for each release.
@@ -270,6 +278,8 @@ that it still arrives. On Windows, check toasts are enabled first:
 - Migration 011 ties shares to an existing account id, so sign-up needs no confirmation email. Run
   it **before** turning off *Confirm email*. Password recovery needs `{{ .Token }}` in the Supabase
   *Reset Password* email template.
+- Migration 015 (friends see profile photos) must be run by hand in the SQL Editor; without it
+  friends keep seeing the initial.
 - Migrations 012 (@usernames, friends) and 013 (connected files in shared notes) must be run by hand
   in the SQL Editor, in that order. Until then the app keeps working with email sign-in and email
   sharing, and collaborators can't open connected files.

@@ -373,7 +373,7 @@ class Reminders {
   }
 
   void _onResponse(NotificationResponse r) {
-    final tapped = r.actionId ?? '';
+    final tapped = r.actionId ?? (r.payload == 'pomodoro' ? 'pomo_open' : '');
     if (tapped.startsWith('pomo_')) {
       PomodoroSync.instance.handleAction(tapped);
       return;

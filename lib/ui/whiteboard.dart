@@ -449,6 +449,15 @@ class _WhiteboardState extends State<Whiteboard>
   double _pinchDistance = 0;
   double _pinchScale = 1;
 
+  // Toques con varios dedos (como en Procreate): doble toque con dos dedos
+  // deshace y un toque con tres rehace.
+  DateTime? _tapDownAt;
+  int _tapFingers = 0;
+  double _tapTravel = 0;
+  Offset _tapOffset = Offset.zero;
+  double _tapScale = 1;
+  DateTime _lastTwoTap = DateTime(0);
+
   // Trazo en curso.
   List<Offset>? _points;
   List<double>? _factors;
@@ -681,6 +690,13 @@ class _WhiteboardState extends State<Whiteboard>
     }
     if (e.kind == PointerDeviceKind.touch) {
       final touches = _pointers.length;
+      if (touches == 2) {
+        _tapDownAt = DateTime.now();
+        _tapTravel = 0;
+        _tapOffset = _offset;
+        _tapScale = _scale;
+      }
+      if (touches >= 2) _tapFingers = touches;
       if (touches >= 2) {
         _cancelAction();
         _startPinch();
@@ -774,6 +790,7 @@ class _WhiteboardState extends State<Whiteboard>
     if ((e.localPosition - _downAt).distance > _holdSlop) _hold?.cancel();
 
     if (_pointers.length >= 2) {
+      _tapTravel += e.delta.distance;
       final pts = _pointers.values.take(2).toList();
       final focal = (pts[0] + pts[1]) / 2;
       final world = _world(focal - e.delta / 2);
@@ -830,6 +847,7 @@ class _WhiteboardState extends State<Whiteboard>
     _hold?.cancel();
     if (_pointers.length < 2) _pinchDistance = 0;
     if (_pointers.isEmpty) _panning = false;
+    if (_pointers.isEmpty && _tapDownAt != null) _multiTap();
     if (e.pointer != _drawing) return;
     _drawing = null;
     _c.busy = false;
@@ -873,7 +891,40 @@ class _WhiteboardState extends State<Whiteboard>
     _repaint();
   }
 
+  /// Al levantar todos los dedos: ¿fue un toque rápido con dos o tres?
+  void _multiTap() {
+    final now = DateTime.now();
+    final quick =
+        now.difference(_tapDownAt!) < const Duration(milliseconds: 300) &&
+            _tapTravel < 24;
+    final fingers = _tapFingers;
+    _tapDownAt = null;
+    _tapFingers = 0;
+    if (!quick || widget.readOnly) return;
+    // Un toque no debe mover ni ampliar la vista.
+    _offset = _tapOffset;
+    _scale = _tapScale;
+    if (fingers >= 3) {
+      _lastTwoTap = DateTime(0);
+      if (_c.canRedo) {
+        _c.redo();
+        HapticFeedback.lightImpact();
+      }
+    } else if (now.difference(_lastTwoTap) <
+        const Duration(milliseconds: 450)) {
+      _lastTwoTap = DateTime(0);
+      if (_c.canUndo) {
+        _c.undo();
+        HapticFeedback.lightImpact();
+      }
+    } else {
+      _lastTwoTap = now;
+    }
+    _repaint();
+  }
+
   void _onCancel(PointerCancelEvent e) {
+    _tapDownAt = null;
     _pointers.remove(e.pointer);
     _hold?.cancel();
     if (_pointers.isEmpty) _panning = false;

@@ -3152,7 +3152,7 @@ Pizarra
 - Botón del garabato en la nota. Una nota puede tener varias pizarras: salen abajo como tarjetas; el + crea otra. Boli con presión, rotulador, goma (garabatear encima también borra), lazo para seleccionar, imágenes. La hoja es cuadrada y crece sola; tamaño con clic derecho (normal, grande, enorme). Clic derecho → Exportar como imagen. La IA puede leerla y pasarla a texto.
 Menú ⋯ (por grupos)
 - Archivadas, Completadas, Papelera (guardan las 10 últimas; la papelera borra a los 3 días y se sincroniza entre dispositivos).
-- Pomodoro (configurable: minutos, descansos, rondas; mientras está activo sale un tomate abajo a la derecha; tocarlo abre o cierra su menú flotante; en el móvil sale una notificación con Pausar y Saltar, y se comparte entre dispositivos) y Productividad (tareas hechas, notas creadas, minutos de concentración y lista de tareas completadas, por semana o mes).
+- Pomodoro (configurable: minutos, descansos, rondas; en el PC, mientras está activo sale un tomate abajo a la derecha que abre o cierra su menú flotante; en el móvil no hay tomate: sale una notificación con el tiempo, una barra de progreso, Pausar y Saltar, y se comparte entre dispositivos) y Productividad (tareas hechas, notas creadas, minutos de concentración y lista de tareas completadas, por semana o mes).
 - Asistente IA (Ctrl+J; con la clave propia de Gemini, ChatGPT o Claude; se le pueden adjuntar fotos y archivos con el botón +; memoria en sus ajustes; historial de las 3 últimas conversaciones), Nueva desde plantilla y Tareas desde una foto.
 - Vault (notas protegidas; se abre con contraseña o PIN, elegible en Ajustes; cambiar PIN o contraseña con un código al correo; la IA nunca lo ve) y Bloquear Vault.
 - Amigos (compartir por @nombre), Mods de la comunidad (archivos .ogmod con temas, plantillas, fuentes y acciones de IA) y Widgets de escritorio (PC: tareas, calendario o nota fijada; se quedan en el escritorio).
@@ -3344,10 +3344,23 @@ $m
       {List<Uint8List> photos = const [],
       List<(String, Uint8List)> files = const []}) async {
     var t = text.trim();
-    if (t.isEmpty && files.isNotEmpty && photos.isEmpty) {
-      t = tr('¿Qué hay en este archivo?');
+    // Solo adjuntos, sin texto: no se inventa una pregunta; la IA lo
+    // relaciona con lo último que se pidió en la conversación.
+    final bare = t.isEmpty && (photos.isNotEmpty || files.isNotEmpty);
+    final prev = bare ? _previousRequest() : null;
+    final ask = !bare
+        ? 'The user asks about it: $t'
+        : prev == null
+            ? 'The user sent this without any text. Describe it in detail.'
+            : 'The user sent this without any text. Earlier in the chat they '
+                'asked: "$prev". Read it with that request in mind.';
+    if (bare) {
+      t = prev == null
+          ? '(Te mando solo esto, sin texto. Dime qué es y qué puedo hacer '
+              'con ello.)'
+          : '(Te mando solo esto, sin texto: va con lo que te pedí antes '
+              '(«$prev»). Úsalo para eso.)';
     }
-    if (t.isEmpty && photos.isNotEmpty) t = tr('¿Qué hay en esta foto?');
     if (t.isEmpty || busy) return;
     await settings.load();
     await load();
@@ -3367,13 +3380,13 @@ $m
           [
             if (photos.isNotEmpty) '📷' * photos.length.clamp(1, 4),
             for (final (name, _) in files) '📎 $name',
-            t,
+            if (!bare) t,
           ].join(files.isEmpty ? ' ' : '\n')));
       notifyListeners();
       final parts = <String>[];
       for (final (name, bytes) in files.take(6)) {
         try {
-          final read = await readFile(bytes, name, t);
+          final read = await readFile(bytes, name, bare ? ask : t);
           parts.add('[Archivo «$name»]\n${read.trim()}');
         } catch (e) {
           parts.add('[Archivo «$name»] (no se pudo leer: $e)');
@@ -3382,7 +3395,7 @@ $m
       for (final (i, bytes) in photos.take(4).indexed) {
         try {
           final read = await readPhoto(bytes, NoteImages.mimeOf(bytes),
-              '$aiImagePrompt\n\nThe user asks about it: $t');
+              '$aiImagePrompt\n\n$ask');
           parts.add('[Foto ${i + 1}]\n${read.trim()}');
         } catch (e) {
           parts.add('[Foto ${i + 1}] (no se pudo leer: $e)');
@@ -3395,6 +3408,23 @@ $m
       return _sendPrepared(t, attached);
     }
     return _sendPrepared(t, attached, addMessage: true);
+  }
+
+  /// Lo último que escribió el usuario (sin los iconos de adjuntos).
+  String? _previousRequest() {
+    for (final m in messages.reversed) {
+      if (m.role != AiRole.user) continue;
+      final text = m.text
+          .split('\n')
+          .where((l) => !l.startsWith('📎 '))
+          .join(' ')
+          .replaceAll('📷', '')
+          .trim();
+      if (text.isNotEmpty) {
+        return text.length > 300 ? '${text.substring(0, 300)}…' : text;
+      }
+    }
+    return null;
   }
 
   Future<void> _sendPrepared(String t, String attached,
