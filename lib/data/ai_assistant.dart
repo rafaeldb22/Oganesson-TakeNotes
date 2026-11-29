@@ -3394,8 +3394,8 @@ $m
       }
       for (final (i, bytes) in photos.take(4).indexed) {
         try {
-          final read = await readPhoto(bytes, NoteImages.mimeOf(bytes),
-              '$aiImagePrompt\n\n$ask');
+          final read = await readPhoto(
+              bytes, NoteImages.mimeOf(bytes), '$aiImagePrompt\n\n$ask');
           parts.add('[Foto ${i + 1}]\n${read.trim()}');
         } catch (e) {
           parts.add('[Foto ${i + 1}] (no se pudo leer: $e)');

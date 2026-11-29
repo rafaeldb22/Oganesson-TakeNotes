@@ -498,14 +498,18 @@ class _FuseBarState extends State<FuseBar> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    if (widget.spark) _flicker.repeat(reverse: true);
+    if (widget.spark) _spark();
   }
+
+  // La chispa parpadea unas veces y se queda quieta: repetir sin fin
+  // pintaba un fotograma tras otro por cada tarea a la vista.
+  void _spark() => _flicker.repeat(reverse: true, count: 4);
 
   @override
   void didUpdateWidget(FuseBar old) {
     super.didUpdateWidget(old);
-    if (widget.spark && !_flicker.isAnimating) {
-      _flicker.repeat(reverse: true);
+    if (widget.spark && !old.spark) {
+      _spark();
     } else if (!widget.spark && _flicker.isAnimating) {
       _flicker.stop();
     }

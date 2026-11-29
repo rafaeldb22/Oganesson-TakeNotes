@@ -2,6 +2,21 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [4.1.1] — 2026-11-29
+
+### Changed
+- **Date sheet, TickTick style**: "One day / Several days" tabs on top, big shortcuts (Today, Tomorrow,
+  Weekend, Next week) and the calendar. **Press and hold a day and drag** to pick several days.
+- **Much lighter app**: typing no longer rebuilds the note list, re-saves every note to disk, redraws
+  the home-screen widgets or recalculates reminders on each key. The task sparks and the title wave
+  stop after a few seconds instead of animating forever, the list behind an open note stops animating
+  on the phone, and there is no background sync every 45 s while the app is closed.
+
+### Fixed
+- **Sync stuck on the phone**: one note the server rejected (a null character or a broken emoji)
+  blocked uploading every other note and downloading changes. Those characters are now cleaned, a
+  failing note no longer blocks the rest, and changes are downloaded even if an upload fails.
+
 ## [4.1.0] — 2026-11-29
 
 | | |

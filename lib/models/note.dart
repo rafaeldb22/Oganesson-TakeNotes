@@ -23,6 +23,12 @@ class Subtask {
   }
 }
 
+/// Postgres rechaza (error 400) el carácter nulo y las mitades sueltas de un
+/// emoji; una sola nota así bloqueaba la subida de todas.
+final _badForPg = RegExp(
+    '\u0000|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]');
+String pgText(String s) => s.replaceAll(_badForPg, '');
+
 class Note {
   Note({
     required this.id,
@@ -270,8 +276,8 @@ class Note {
       {
         'id': id,
         if ((userId ?? ownerId) != null) 'user_id': userId ?? ownerId,
-        'content': content,
-        'rich': rich,
+        'content': pgText(content),
+        'rich': rich == null ? null : pgText(rich!),
         'folder_id': folderId,
         if (withVault) 'vault': vault,
         if (withVault) 'links': links,

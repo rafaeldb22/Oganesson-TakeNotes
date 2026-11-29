@@ -1116,6 +1116,10 @@ const enStrings = <String, String>{
   'Conversaciones anteriores': 'Previous conversations',
   'Título de la pizarra': 'Whiteboard title',
   'Un día': 'One day',
+  'Este finde': 'Weekend',
+  'Próx. semana': 'Next week',
+  'Mantén pulsado y arrastra para elegir varios días':
+      'Press and hold, then drag to pick several days',
   'Varios días': 'Several days',
   'Con hora': 'With time',
   'Para completar': 'To complete',
@@ -1442,6 +1446,7 @@ const enStrings = <String, String>{
   'Quedan {0} min': '{0} min left',
   'Fecha puesta: {0}': 'Date set: {0}',
   'Poner fecha: {0}': 'Set date: {0}',
-  'Fecha detectada: se pondrá como tarea': 'Date detected: it will be saved as a task',
+  'Fecha detectada: se pondrá como tarea':
+      'Date detected: it will be saved as a task',
   'Hora': 'Time',
 };

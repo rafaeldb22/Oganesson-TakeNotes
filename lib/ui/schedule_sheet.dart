@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
 import '../data/notes_repository.dart';
@@ -176,6 +177,19 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
     if (_editing == _Edge.start) setState(() => _editing = _Edge.end);
   }
 
+  /// Mantener pulsado y arrastrar en el calendario: de [a] a [b], varios días.
+  void _pickRange(DateTime a, DateTime b) {
+    if (a == b && _oneDay) return _pickDay(a);
+    final (s, e) = a.isAfter(b) ? (b, a) : (a, b);
+    setState(() {
+      _oneDay = false;
+      _editing = _Edge.end;
+      _start = DateTime(s.year, s.month, s.day, _start.hour, _start.minute);
+      _end = DateTime(e.year, e.month, e.day, _end.hour, _end.minute);
+      if (_end.isBefore(_start)) _end = _start.add(const Duration(hours: 1));
+    });
+  }
+
   void _save() {
     widget.repo
         .setSchedule(widget.noteId, remindAt: _savedStart, dueAt: _savedEnd);
@@ -212,7 +226,6 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
     final accent = Palette.accent(context);
     final p = Palette.of(context);
     String hm(DateTime x) => '${x.hour}:${x.minute.toString().padLeft(2, '0')}';
-    final days = _d(_end).difference(_d(_start)).inDays + 1;
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -255,21 +268,40 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
               ],
             ),
             const SizedBox(height: 12),
-            // Como en TickTick y Todoist: atajos y calendario arriba; el
-            // resto son filas que solo se abren si hacen falta.
-            _Presets(onPick: (day) {
-              setState(() {
-                _editing = _Edge.end;
-                _month = DateTime(day.year, day.month);
-              });
-              _pickDay(day);
-            }),
+            // Como TickTick: pestaña Un día / Varios días, atajos grandes,
+            // calendario y debajo filas que solo se abren si hacen falta.
+            SegmentedButton<bool>(
+              expandedInsets: EdgeInsets.zero,
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                    value: true,
+                    icon: const Icon(Icons.today_rounded, size: 18),
+                    label: Text(tr('Un día'))),
+                ButtonSegment(
+                    value: false,
+                    icon: const Icon(Icons.date_range_rounded, size: 18),
+                    label: Text(tr('Varios días'))),
+              ],
+              selected: {_oneDay},
+              onSelectionChanged: (s) => _setOneDay(s.first),
+            ),
             AnimatedSize(
               duration: Anim.medium,
               curve: Anim.curve,
               alignment: Alignment.topCenter,
               child: _oneDay
-                  ? const SizedBox(width: double.infinity, height: 10)
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 12, bottom: 10),
+                      child: _Presets(
+                        selected: _d(_end),
+                        onPick: (day) {
+                          setState(
+                              () => _month = DateTime(day.year, day.month));
+                          _pickDay(day);
+                        },
+                      ),
+                    )
                   : Padding(
                       padding: const EdgeInsets.only(top: 10, bottom: 8),
                       child: Row(
@@ -318,6 +350,23 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
               accent: accent,
               onMonth: (m) => setState(() => _month = m),
               onPick: _pickDay,
+              onRange: _pickRange,
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.swipe_right_alt_rounded,
+                      size: 15, color: p.secondary),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                        tr('Mantén pulsado y arrastra para elegir varios días'),
+                        style: TextStyle(fontSize: 12, color: p.secondary)),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             DecoratedBox(
@@ -343,17 +392,6 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                           onChanged: (t) => _setCurrent(DateTime(_current.year,
                               _current.month, _current.day, t.hour, t.minute)),
                         ),
-                ),
-                _OptionRow(
-                  icon: Icons.date_range_rounded,
-                  title: tr('Varios días'),
-                  value: _oneDay ? null : trn(days, '{0} día', '{0} días'),
-                  trailing:
-                      Switch(value: !_oneDay, onChanged: (v) => _setOneDay(!v)),
-                  onTap: () => _setOneDay(!_oneDay),
-                  body: _oneDay
-                      ? null
-                      : _Preview(start: _savedStart, end: _savedEnd),
                 ),
                 _OptionRow(
                   icon: Icons.notifications_active_outlined,
@@ -767,6 +805,7 @@ class _MiniCalendar extends StatefulWidget {
     required this.accent,
     required this.onMonth,
     required this.onPick,
+    required this.onRange,
   });
 
   final DateTime month;
@@ -775,6 +814,7 @@ class _MiniCalendar extends StatefulWidget {
   final Color accent;
   final void Function(DateTime) onMonth;
   final void Function(DateTime) onPick;
+  final void Function(DateTime from, DateTime to) onRange;
 
   @override
   State<_MiniCalendar> createState() => _MiniCalendarState();
@@ -783,6 +823,7 @@ class _MiniCalendar extends StatefulWidget {
 class _MiniCalendarState extends State<_MiniCalendar> {
   DateTime? _hover;
   int _direction = 1; // 1 = mes siguiente, -1 = anterior
+  DateTime? _anchor, _dragged; // arrastre: día donde empezó y el último
 
   @override
   void didUpdateWidget(_MiniCalendar old) {
@@ -1034,6 +1075,41 @@ class _MiniCalendarState extends State<_MiniCalendar> {
       );
     }
 
+    // Mantener pulsado y arrastrar: el día bajo el dedo (o el ratón).
+    DateTime? dayAt(Offset o, double width) {
+      final col = (o.dx / (width / 7)).floor().clamp(0, 6);
+      final row = (o.dy / 40).floor().clamp(0, 5);
+      final day = DateTime(
+          gridStart.year, gridStart.month, gridStart.day + row * 7 + col);
+      return day.isBefore(_d(range.first)) || day.isAfter(_d(range.last))
+          ? null
+          : day;
+    }
+
+    void dragTo(DateTime? day) {
+      if (day == null || day == _dragged || _anchor == null) return;
+      _dragged = day;
+      HapticFeedback.selectionClick();
+      widget.onRange(_anchor!, day);
+    }
+
+    return LayoutBuilder(
+      builder: (context, box) => GestureDetector(
+        onLongPressStart: (e) {
+          _anchor = _dragged = dayAt(e.localPosition, box.maxWidth);
+          if (_anchor == null) return;
+          HapticFeedback.mediumImpact();
+          widget.onRange(_anchor!, _anchor!);
+        },
+        onLongPressMoveUpdate: (e) =>
+            dragTo(dayAt(e.localPosition, box.maxWidth)),
+        onLongPressEnd: (_) => _anchor = _dragged = null,
+        child: _weeks(gridStart, cell),
+      ),
+    );
+  }
+
+  Widget _weeks(DateTime gridStart, Widget Function(DateTime, int) cell) {
     return Column(
       children: [
         for (var w = 0; w < 6; w++)
@@ -1053,41 +1129,67 @@ class _MiniCalendarState extends State<_MiniCalendar> {
   }
 }
 
-/// Atajos para la fecha de fin: hoy, mañana, en una semana, en un mes.
+/// Atajos grandes con icono, como en TickTick: hoy, mañana, el finde y el
+/// lunes que viene. El que coincide con el día elegido se resalta.
 class _Presets extends StatelessWidget {
-  const _Presets({required this.onPick});
+  const _Presets({required this.selected, required this.onPick});
+  final DateTime selected;
   final void Function(DateTime day) onPick;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
     final now = DateTime.now();
+    DateTime plus(int d) => DateTime(now.year, now.month, now.day + d);
     final presets = [
-      (tr('Hoy'), DateTime(now.year, now.month, now.day)),
-      (tr('Mañana'), DateTime(now.year, now.month, now.day + 1)),
-      (tr('En una semana'), DateTime(now.year, now.month, now.day + 7)),
-      (tr('En un mes'), DateTime(now.year, now.month + 1, now.day)),
+      (Icons.wb_sunny_outlined, tr('Hoy'), plus(0)),
+      (Icons.wb_twilight_rounded, tr('Mañana'), plus(1)),
+      // Sábado que viene (hoy si ya es sábado).
+      (Icons.weekend_outlined, tr('Este finde'), plus((6 - now.weekday) % 7)),
+      (Icons.next_week_outlined, tr('Próx. semana'), plus(8 - now.weekday)),
     ];
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final (label, day) in presets)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Bouncy(
-                pressedScale: 0.94,
-                child: ActionChip(
-                  label: Text(label),
-                  avatar: Icon(Icons.bolt_rounded, size: 16, color: p.accent),
-                  shape: StadiumBorder(side: BorderSide(color: p.separator)),
-                  backgroundColor: p.background,
-                  onPressed: () => onPick(day),
+    // Solo se resalta el primero que coincide (el domingo, mañana = lunes).
+    final on = presets.indexWhere((x) => x.$3 == selected);
+    return Row(
+      children: [
+        for (final (i, (icon, label, day)) in presets.indexed)
+          Expanded(
+            child: Bouncy(
+              pressedScale: 0.94,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => onPick(day),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(children: [
+                    AnimatedContainer(
+                      duration: Anim.medium,
+                      curve: Anim.curve,
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: i == on ? p.accent : p.background,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon,
+                          size: 22, color: i == on ? p.onAccent : p.accent),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight:
+                                i == on ? FontWeight.w800 : FontWeight.w600)),
+                    Text('${diasIniciales[day.weekday - 1]} ${day.day}',
+                        style: TextStyle(fontSize: 11, color: p.secondary)),
+                  ]),
                 ),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -1247,50 +1349,6 @@ class _SmoothWheelState extends State<_SmoothWheel> {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// Vista previa de la mecha con las fechas elegidas.
-class _Preview extends StatelessWidget {
-  const _Preview({required this.start, required this.end});
-  final DateTime start;
-  final DateTime end;
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final total = end.difference(start).inSeconds;
-    final p = total <= 0
-        ? 1.0
-        : (now.difference(start).inSeconds / total).clamp(0.0, 1.0);
-    final dur = end.difference(start);
-    final durTxt = duracionTexto(dur);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: Palette.background(context),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(tiempoRestante(end.toUtc()),
-                  style: TextStyle(
-                      color: fuseColor(p), fontWeight: FontWeight.w700)),
-              const Spacer(),
-              if (dur.inMinutes > 0)
-                Text(trf('dura {0}', [durTxt]),
-                    style: TextStyle(
-                        color: Palette.secondary(context), fontSize: 12.5)),
-            ],
-          ),
-          const SizedBox(height: 6),
-          FuseBar(progress: p, height: 7, spark: p > 0 && p < 1),
-        ],
-      ),
     );
   }
 }

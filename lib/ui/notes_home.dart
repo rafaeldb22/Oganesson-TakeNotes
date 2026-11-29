@@ -145,6 +145,8 @@ class _NotesHomeState extends State<NotesHome> {
   // Cachés para que al redimensionar la ventana no se reconstruya todo.
   Widget? _listCache;
   Object? _listKey;
+  int _listVersion = -1;
+  Timer? _listCatchUp;
   Widget? _editorCache;
   Object? _editorKey;
 
@@ -243,6 +245,7 @@ class _NotesHomeState extends State<NotesHome> {
 
   @override
   void dispose() {
+    _listCatchUp?.cancel();
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_sideButtons);
     HardwareKeyboard.instance.removeHandler(_onKey);
     if (activeRepo == repo) activeRepo = null;
@@ -1077,8 +1080,18 @@ class _NotesHomeState extends State<NotesHome> {
   /// Lista cacheada: solo se reconstruye si cambian los datos o filtros,
   /// no por cambiar el tamaño de la ventana.
   Widget _list(BuildContext context, bool wide) {
+    // Con una nota abierta, escribir no rehace la lista en cada tecla: en el
+    // móvil está tapada (se pone al día al cerrar) y en el PC, cada 0,8 s.
+    if (_openId == null || _listVersion < 0) {
+      _listVersion = repo.version;
+    } else if (_listVersion != repo.version && wide) {
+      _listCatchUp ??= Timer(const Duration(milliseconds: 800), () {
+        _listCatchUp = null;
+        if (mounted) setState(() => _listVersion = repo.version);
+      });
+    }
     final key = (
-      repo.version,
+      _listVersion,
       repo.status,
       _query,
       _filter,
@@ -1250,9 +1263,13 @@ class _NotesHomeState extends State<NotesHome> {
                             ignoring: hasOpen,
                             child: ExcludeFocus(
                               excluding: hasOpen,
-                              child: KeyedSubtree(
-                                key: const ValueKey('lista'),
-                                child: _list(context, false),
+                              // Tapada por la nota: sus animaciones paran.
+                              child: TickerMode(
+                                enabled: !hasOpen,
+                                child: KeyedSubtree(
+                                  key: const ValueKey('lista'),
+                                  child: _list(context, false),
+                                ),
                               ),
                             ),
                           ),

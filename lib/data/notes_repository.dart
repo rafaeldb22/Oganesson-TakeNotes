@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -533,6 +534,12 @@ class NotesRepository extends ChangeNotifier {
     unawaited(sync());
     _completedCount = _notes.values.where(isArchived).length;
     _periodic = Timer.periodic(const Duration(seconds: 45), (_) {
+      // En segundo plano no: gasta batería y datos. Al volver se sincroniza.
+      final life = WidgetsBinding.instance.lifecycleState;
+      if (life == AppLifecycleState.paused ||
+          life == AppLifecycleState.hidden) {
+        return;
+      }
       _refreshCompleted();
       sync();
     });
@@ -1054,7 +1061,12 @@ class NotesRepository extends ChangeNotifier {
     _syncing = true;
     _setStatus(SyncStatus.syncing);
     try {
-      await _pushDirty();
+      // Si algo no se puede subir, igualmente se bajan los cambios.
+      try {
+        await _pushDirty();
+      } catch (e) {
+        debugPrint('Error al subir: $e');
+      }
       var changed = false;
       final rows = await _client.from('notes').select();
       if (rows.isNotEmpty) {
@@ -1267,7 +1279,20 @@ class NotesRepository extends ChangeNotifier {
         _notify();
         return _pushDirty();
       }
-      rethrow;
+      if (rows.length == 1) rethrow;
+      // Una nota mala no puede frenar a las demás: se suben una a una y la
+      // que falle se queda pendiente.
+      var ok = 0;
+      for (final r in rows) {
+        try {
+          await _client.from('notes').upsert(r);
+          ok++;
+        } on PostgrestException catch (e) {
+          debugPrint('No se pudo subir ${r['id']}: ${e.message}');
+          sent.remove(r['id']);
+        }
+      }
+      if (ok == 0) rethrow;
     }
     // Solo se marca como subido si no se ha vuelto a editar mientras tanto.
     sent.forEach((id, ts) {
@@ -1419,14 +1444,25 @@ class NotesRepository extends ChangeNotifier {
     }
   }
 
+  int? _savedSig;
+
   void _persist() {
     final prefs = _prefs;
     if (prefs == null) return;
-    final list = _notes.values
-        .where((n) => !_fresh.contains(n.id))
-        .map((n) => n.toRow())
-        .toList();
-    prefs.setString(_cacheKey, jsonEncode(list));
+    // Convertir todas las notas a JSON es lo caro: solo si algo cambió.
+    final sig = Object.hash(
+        _notes.length,
+        Object.hashAllUnordered(_fresh),
+        Object.hashAllUnordered(_notes.values
+            .map((n) => Object.hash(n.id, n.updatedAt, n.deleted))));
+    if (sig != _savedSig) {
+      _savedSig = sig;
+      final list = _notes.values
+          .where((n) => !_fresh.contains(n.id))
+          .map((n) => n.toRow())
+          .toList();
+      prefs.setString(_cacheKey, jsonEncode(list));
+    }
     prefs.setStringList(_dirtyKey, _dirty.toList());
     prefs.setString(_foldersKey,
         jsonEncode(_folders.values.map((f) => f.toRow()).toList()));

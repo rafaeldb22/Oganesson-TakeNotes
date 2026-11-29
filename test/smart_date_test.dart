@@ -29,8 +29,9 @@ void main() {
     expect(a.due, DateTime(2026, 12, 3, 17));
     expect(a.hasTime, isTrue);
     expect(a.title, 'Dentista');
-    expect(p('Reunión a las 9:30')!.due, DateTime(2026, 12, 2, 9, 30)
-        .add(const Duration(days: 1)), reason: 'ya pasó hoy → mañana');
+    expect(p('Reunión a las 9:30')!.due,
+        DateTime(2026, 12, 2, 9, 30).add(const Duration(days: 1)),
+        reason: 'ya pasó hoy → mañana');
     expect(p('Reunión 17:30')!.due, DateTime(2026, 12, 2, 17, 30));
     expect(p('Call at 5pm friday')!.due, DateTime(2026, 12, 4, 17));
     expect(p('Call at 11am')!.due, DateTime(2026, 12, 2, 11));

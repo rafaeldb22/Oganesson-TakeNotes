@@ -573,17 +573,21 @@ class Reminders {
   void schedule(List<Note> notes) {
     if (!supported) return;
     _lastNotes = notes;
-    final relevant = notes
-        .where((n) => n.isTemporal && !n.done && !n.deleted && !n.isEmpty)
-        .toList();
-    final today = DateTime.now().toIso8601String().substring(0, 10);
-    final sig = '${prefs.encode()}|$today|${relevant.map((n) => '${n.id}|'
-        '${n.dueAt}|${n.remindAt}|${n.isSingleDay}|${n.title}|${n.vault}|'
-        '${n.alerts}|${folderOf?.call(n.folderId)?.color}').join(';')}';
-    if (sig == _lastSignature) return;
-    _lastSignature = sig;
+    // Se mira tras una pausa, no en cada tecla: la firma recorre todas las
+    // tareas y sus títulos.
     _debounce?.cancel();
-    _debounce = Timer(const Duration(seconds: 2), () => _apply(relevant));
+    _debounce = Timer(const Duration(seconds: 2), () {
+      final relevant = notes
+          .where((n) => n.isTemporal && !n.done && !n.deleted && !n.isEmpty)
+          .toList();
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final sig = '${prefs.encode()}|$today|${relevant.map((n) => '${n.id}|'
+          '${n.dueAt}|${n.remindAt}|${n.isSingleDay}|${n.title}|${n.vault}|'
+          '${n.alerts}|${folderOf?.call(n.folderId)?.color}').join(';')}';
+      if (sig == _lastSignature) return;
+      _lastSignature = sig;
+      _apply(relevant);
+    });
   }
 
   String _titleOf(Note n) => n.vault ? tr('Nota del Vault') : n.title;

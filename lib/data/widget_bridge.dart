@@ -30,8 +30,9 @@ class WidgetBridge {
     _last = notes;
     _lastCalendar = calendar;
     _debounce?.cancel();
-    _debounce =
-        Timer(const Duration(milliseconds: 700), () => _push(notes, calendar));
+    // Pintar los widgets cuesta: mientras se escribe, como mucho tras 4 s
+    // de pausa.
+    _debounce = Timer(const Duration(seconds: 4), () => _push(notes, calendar));
   }
 
   static Future<void> _push(List<Note> notes, List<Note> calendar) async {
@@ -114,7 +115,8 @@ class WidgetBridge {
       '${now.year}-${now.month}-${now.day}-${now.hour}-${now.minute}',
       for (final n in calendar)
         '${n.id}${n.title}${n.dueAt}${n.remindAt}${n.color}',
-      for (final n in listNotes) '${n.id}${n.title}${n.updatedAt}${n.color}',
+      // Sin updatedAt: cambia en cada tecla y el widget no lo muestra.
+      for (final n in listNotes) '${n.id}${n.title}${n.preview}${n.color}',
     ].join('|');
     if (sig == _lastImagesSig) return;
     _lastImagesSig = sig;

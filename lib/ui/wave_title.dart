@@ -19,11 +19,12 @@ class WaveTitle extends StatefulWidget {
 
 class _WaveTitleState extends State<WaveTitle>
     with SingleTickerProviderStateMixin {
-  // Ciclo de 3,2 s: lento y relajado.
+  // Ciclo de 3,2 s: lento y relajado. Dos olas y se para (sin fin, la app
+  // no dejaba nunca de pintar).
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 3200),
-  )..repeat();
+  )..repeat(count: 2);
 
   @override
   void dispose() {
