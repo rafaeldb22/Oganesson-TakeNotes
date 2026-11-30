@@ -2,6 +2,12 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [4.2.4] — 2026-11-30
+
+### Changed
+- **A livelier note network**: dragging the background makes the notes trail behind a bit more,
+  and dragging a note pulls its neighbours along with more energy.
+
 ## [4.2.3] — 2026-11-30
 
 ### Changed

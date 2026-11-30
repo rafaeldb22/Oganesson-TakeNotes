@@ -406,7 +406,7 @@ class _GraphViewState extends State<GraphView> with TickerProviderStateMixin {
       final h = n.id.hashCode;
       // Masa e inclinación fijas por nota (siempre las mismas para cada una).
       // Suave: cada nota se queda solo un poco atrás.
-      final lag = 0.008 + (h & 0xff) / 255 * 0.04;
+      final lag = 0.013 + (h & 0xff) / 255 * 0.062;
       final turn = (((h >> 8) & 0xff) / 255 - 0.5) * 0.9;
       final c = math.cos(turn), s = math.sin(turn);
       final v =
@@ -414,7 +414,7 @@ class _GraphViewState extends State<GraphView> with TickerProviderStateMixin {
       n.vel -= v * lag;
     }
     _drift = 1;
-    _reheat(0.08);
+    _reheat(0.12);
   }
 
   /// Tras arrastrar el fondo, menos rozamiento un rato: flotan.
@@ -496,9 +496,9 @@ class _GraphViewState extends State<GraphView> with TickerProviderStateMixin {
         n.vel = Offset.zero;
         continue;
       }
-      final v = n.vel.distance > _maxSpeed
-          ? n.vel / n.vel.distance * _maxSpeed
-          : n.vel;
+      // Arrastrando una nota, las demás la siguen con algo más de brío.
+      final max = _dragging == null ? _maxSpeed : _maxSpeed * 1.4;
+      final v = n.vel.distance > max ? n.vel / n.vel.distance * max : n.vel;
       // Al colocar sin dibujar (presettle) va a paso entero.
       final k = _ticker.isActive ? _pace * _frame : 1.0;
       n.pos += v * k;
@@ -679,7 +679,7 @@ class _GraphViewState extends State<GraphView> with TickerProviderStateMixin {
                               _dragging = d.pointerCount == 1
                                   ? _hit(d.localFocalPoint)
                                   : null;
-                              if (_dragging != null) _reheat(0.3);
+                              if (_dragging != null) _reheat(0.45);
                             },
                             onScaleUpdate: (d) {
                               final last = _lastFocal ?? d.localFocalPoint;
@@ -696,7 +696,7 @@ class _GraphViewState extends State<GraphView> with TickerProviderStateMixin {
                                         r, math.max(r, _size.height - r)),
                                   );
                                   n.pos = _toWorld(pt);
-                                  _reheat(0.3);
+                                  _reheat(0.45);
                                 }
                                 return;
                               }
