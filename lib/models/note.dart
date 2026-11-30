@@ -144,7 +144,9 @@ class Note {
   /// Fin de la barra: las de un solo día acaban a las 24:00 de ese día.
   DateTime? get barEnd {
     final d = dueAt;
-    if (d == null || !isSingleDay) return d;
+    // Solo las de todo el día acaban a medianoche; con hora, a esa hora (una
+    // tarea "hoy a las 12" vence a las 12, no a las 00:00).
+    if (d == null || !isSingleDay || !isAllDay) return d;
     final l = d.toLocal();
     return DateTime(l.year, l.month, l.day + 1).toUtc();
   }

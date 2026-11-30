@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -478,6 +479,7 @@ class _TimeGridState extends State<TimeGrid> {
     final now = DateTime.now();
     final nowMin = now.hour * 60 + now.minute;
     final todayCol = days.indexOf(_day(now));
+    final nowC = nowColor(context);
     return SizedBox(
       height: _top * 2 + 24 * _hour,
       child: GestureDetector(
@@ -544,7 +546,7 @@ class _TimeGridState extends State<TimeGrid> {
                 ),
             if (todayCol >= 0)
               Positioned(
-                top: y(nowMin) - 4,
+                top: y(nowMin) - 5,
                 left: _gutter + todayCol * colW - 5,
                 width: colW + 5,
                 child: IgnorePointer(
@@ -552,10 +554,10 @@ class _TimeGridState extends State<TimeGrid> {
                     Container(
                       width: 10,
                       height: 10,
-                      decoration: BoxDecoration(
-                          color: nowColor, shape: BoxShape.circle),
+                      decoration:
+                          BoxDecoration(color: nowC, shape: BoxShape.circle),
                     ),
-                    Expanded(child: Container(height: 2, color: nowColor)),
+                    Expanded(child: Container(height: 2, color: nowC)),
                   ]),
                 ),
               ),
@@ -565,16 +567,21 @@ class _TimeGridState extends State<TimeGrid> {
                 top: y(nowMin) - 8,
                 left: 2,
                 width: _gutter - 6,
+                height: 16,
                 child: IgnorePointer(
-                  child: Center(
+                  // Si la columna es estrecha, la hora se encoge para caber
+                  // en una línea (antes saltaba a la siguiente).
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(
-                          color: nowColor,
-                          borderRadius: BorderRadius.circular(6)),
+                          color: nowC, borderRadius: BorderRadius.circular(6)),
                       child: Text(hm(now.hour, now.minute),
+                          maxLines: 1,
+                          softWrap: false,
                           style: label.copyWith(
-                              color: Colors.white,
+                              color: textOn(context, nowC),
                               fontSize: 10.5,
                               height: 1.45,
                               fontWeight: FontWeight.w800)),
@@ -589,8 +596,15 @@ class _TimeGridState extends State<TimeGrid> {
   }
 }
 
-/// La línea de "ahora", del rojo brasa de la mecha.
-final nowColor = fuseStops.last;
+/// La línea de "ahora": el acento del tema, intenso, para que destaque.
+Color nowColor(BuildContext context) {
+  final a = HSLColor.fromColor(Palette.accent(context));
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return a
+      .withSaturation(math.max(a.saturation, 0.55))
+      .withLightness(dark ? 0.62 : 0.42)
+      .toColor();
+}
 
 /// Bloque de una nota con hora.
 class TimeBlock extends StatelessWidget {

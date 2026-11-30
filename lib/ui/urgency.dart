@@ -9,6 +9,7 @@ import 'anim.dart';
 import 'format.dart';
 import 'i18n.dart';
 import 'theme.dart';
+import 'time_grid.dart' show calendarColor;
 import 'toast.dart';
 
 /// Botón de completar: avisa cuando el cambio no se vería en la tarea (una
@@ -399,7 +400,15 @@ class TimeBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = urgencyColor(context, note);
+    // El mismo color que la nota tiene en el calendario.
+    final cal = calendarColor(context, note);
+    final color = note.done
+        ? Palette.secondary(context)
+        : readableOn(cal,
+            light: Theme.of(context).brightness == Brightness.light);
+    final soft = HSLColor.fromColor(cal);
+    final from =
+        soft.withLightness((soft.lightness + 0.18).clamp(0.0, 0.85)).toColor();
     final p = note.done ? 1.0 : note.progress();
     final burning = !note.done && !note.isOverdue();
     return Column(
@@ -412,7 +421,7 @@ class TimeBar extends StatelessWidget {
             height: compact || note.isSingleDay ? 4 : 6,
             spark: burning,
             dimmed: note.done,
-            colors: notePalette(note),
+            colors: [from, cal],
           ),
           if (!compact) const SizedBox(height: 6),
         ],

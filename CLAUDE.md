@@ -265,7 +265,10 @@ that it still arrives. On Windows, check toasts are enabled first:
   20 fps with pre-laid-out letters (pauses when the app isn't resumed or under TickerMode); the
   45 s repository poll only fetches rows newer than `_serverMark` (full sync every ~10 min); `lib/ui/time_grid.dart` = `TimeGrid` (Week and the day panel), `layoutDay`,
   `layoutSpans`, `TimeBlock`, `SpanBarView`. Preview the design with
-  `flutter test tool/calendar_shots_test.dart` (PNGs in `build/calendar_shots/`). Windows runner
+  `flutter test tool/calendar_shots_test.dart` (PNGs in `build/calendar_shots/`). The Dates sheet
+  (`schedule_sheet.dart`: `_Hero` countdown, `_ModeSwitch`, `_QuickTimes`, staggered entrance) has
+  `tool/schedule_shots_test.dart` (PNGs in `build/schedule_shots/`). `Note.barEnd`: only all-day
+  one-day notes end at the next midnight; timed ones end at their time. Windows runner
   disables Impeller (`set_impeller_switch`, added by `prepare_windows.ps1`): Skia measured lighter on
   Windows. The editor only rebuilds on its own keystrokes after a 700 ms pause (`_metaOf`).
 

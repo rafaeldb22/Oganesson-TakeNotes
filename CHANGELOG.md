@@ -2,6 +2,23 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [4.2.1] — 2026-11-30
+
+### Changed
+- **New Dates sheet** (Timed note and reminders): a summary card on top with a live countdown
+  ("2 d 4 h left" / "overdue by 3 h"), a sliding One day / Several days switch, sections that
+  slide in one after another when it opens, a pop on the chosen shortcut, quick times (9:00, 12:00,
+  15:00, 18:00, 20:00) above the time wheel, and Starts / Ends cards in the theme colour.
+- The time bars in the notes list use the same colour the note has in the calendar.
+- The calendar's current-time line and its time label follow the theme colour; the label shrinks
+  to fit in the narrow hours column instead of wrapping.
+
+### Fixed
+- **Time left of tasks with a set time on one day**: they counted to midnight instead of their
+  time, so "Today · X left", the bar and "overdue" were wrong (a task due at 12:00 kept saying
+  time was left all afternoon). Only all-day tasks end at midnight now.
+- The dates summary showed a box instead of the arrow between start and end.
+
 ## [4.2.0] — 2026-11-30
 
 ### Added

@@ -35,6 +35,32 @@ void main() {
     expect(tiempoNota(n), startsWith('Hoy · quedan'));
   });
 
+  test('a one-day note with a time ends at that time, not at midnight', () {
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    Note at(DateTime due) => Note(
+        id: 'n',
+        content: 'x',
+        createdAt: DateTime.utc(2026),
+        updatedAt: DateTime.utc(2026),
+        remindAt: day.toUtc(),
+        dueAt: due.toUtc(),
+        links: [Note.checkToken]);
+    final past = at(now.subtract(const Duration(minutes: 90)));
+    if (past.isSingleDay) {
+      // (Pasada la medianoche no es el mismo día: entonces no aplica.)
+      expect(past.barEnd, past.dueAt);
+      expect(past.isOverdue(), isTrue);
+      expect(tiempoNota(past), startsWith('vencida hace'));
+    }
+    final soon = at(now.add(const Duration(minutes: 90)));
+    if (soon.isSingleDay) {
+      expect(soon.isToday(), isTrue);
+      expect(tiempoNota(soon), 'Hoy · quedan 1 h 30 min');
+      expect(soon.progress(), greaterThan(0));
+    }
+  });
+
   test('temporal notes are calendar-only unless marked to complete', () {
     final r = _repo();
     final n = r.createNote(

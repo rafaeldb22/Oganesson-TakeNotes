@@ -164,7 +164,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
           : trf('{0} a las {1}', [day(_end), hm(_end)]);
     }
     final days = _d(_end).difference(_d(_start)).inDays + 1;
-    return '${day(_start)} → ${day(_end)} · ${trn(days, '{0} día', '{0} días')}';
+    return '${day(_start)} – ${day(_end)} · ${trn(days, '{0} día', '{0} días')}';
   }
 
   DateTime get _savedStart => _allDay ? _d(_start) : _start;
@@ -206,6 +206,9 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
     Navigator.pop(context);
   }
 
+  /// Sube al elegir una hora rápida: la rueda se rehace en esa hora.
+  int _wheelKey = 0;
+
   /// Abierta: 'avisos' o 'repetir' (una sola a la vez, como en TickTick).
   String? _open;
 
@@ -234,57 +237,24 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(tr('Fechas'),
-                    style:
-                        TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: Anim.medium,
-                    transitionBuilder: (c, a) => FadeTransition(
-                        opacity: a,
-                        child: SlideTransition(
-                            position: Tween(
-                                    begin: const Offset(0, 0.4),
-                                    end: Offset.zero)
-                                .animate(CurvedAnimation(
-                                    parent: a, curve: Anim.curve)),
-                            child: c)),
-                    child: Text(
-                      _summary,
-                      key: ValueKey(_summary),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: Palette.secondary(context),
-                          fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ],
+          children: _stagger([
+            Text(tr('Fechas'),
+                style:
+                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            _Hero(
+              icon: _oneDay
+                  ? (_allDay ? Icons.today_rounded : Icons.schedule_rounded)
+                  : Icons.date_range_rounded,
+              summary: _summary,
+              end: _savedEnd,
             ),
             const SizedBox(height: 12),
             // Como TickTick: pestaña Un día / Varios días, atajos grandes,
             // calendario y debajo filas que solo se abren si hacen falta.
-            SegmentedButton<bool>(
-              expandedInsets: EdgeInsets.zero,
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                    value: true,
-                    icon: const Icon(Icons.today_rounded, size: 18),
-                    label: Text(tr('Un día'))),
-                ButtonSegment(
-                    value: false,
-                    icon: const Icon(Icons.date_range_rounded, size: 18),
-                    label: Text(tr('Varios días'))),
-              ],
-              selected: {_oneDay},
-              onSelectionChanged: (s) => _setOneDay(s.first),
+            _ModeSwitch(
+              oneDay: _oneDay,
+              onChanged: _setOneDay,
             ),
             AnimatedSize(
               duration: Anim.medium,
@@ -313,7 +283,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                               value: _start,
                               allDay: _allDay,
                               active: _editing == _Edge.start,
-                              color: fuseStops.first,
+                              color: accent.withValues(alpha: 0.75),
                               onTap: () => setState(() {
                                 _editing = _Edge.start;
                                 _month = DateTime(_start.year, _start.month);
@@ -332,7 +302,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                               value: _end,
                               allDay: _allDay,
                               active: _editing == _Edge.end,
-                              color: fuseStops.last,
+                              color: accent,
                               onTap: () => setState(() {
                                 _editing = _Edge.end;
                                 _month = DateTime(_end.year, _end.month);
@@ -386,12 +356,27 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                   onTap: () => _setAllDay(!_allDay),
                   body: _allDay
                       ? null
-                      : _TimeWheel(
-                          key: ValueKey(_editing),
-                          value: _current,
-                          onChanged: (t) => _setCurrent(DateTime(_current.year,
-                              _current.month, _current.day, t.hour, t.minute)),
-                        ),
+                      : Column(children: [
+                          _QuickTimes(
+                            value: _current,
+                            onPick: (h) {
+                              _wheelKey++;
+                              _setCurrent(DateTime(_current.year,
+                                  _current.month, _current.day, h));
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          _TimeWheel(
+                            key: ValueKey((_editing, _wheelKey)),
+                            value: _current,
+                            onChanged: (t) => _setCurrent(DateTime(
+                                _current.year,
+                                _current.month,
+                                _current.day,
+                                t.hour,
+                                t.minute)),
+                          ),
+                        ]),
                 ),
                 _OptionRow(
                   icon: Icons.notifications_active_outlined,
@@ -487,10 +472,285 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                 ),
               ],
             ),
-          ],
+          ]),
         ),
       ),
     );
+  }
+
+  /// Al abrir, cada parte entra un poco después de la anterior (subiendo y
+  /// apareciendo); después ya no se repite.
+  List<Widget> _stagger(List<Widget> children) => [
+        for (final (i, c) in children.indexed)
+          c
+              .animate()
+              .fadeIn(
+                  delay: Duration(milliseconds: 25 * i),
+                  duration: const Duration(milliseconds: 320))
+              .slideY(
+                  begin: 0.12,
+                  delay: Duration(milliseconds: 25 * i),
+                  duration: const Duration(milliseconds: 380),
+                  curve: Curves.easeOutCubic),
+      ];
+}
+
+/// Resumen grande arriba: qué se ha elegido y cuánto falta (o desde cuándo
+/// venció), en vivo. Cambia con un deslizamiento suave.
+class _Hero extends StatefulWidget {
+  const _Hero({required this.icon, required this.summary, required this.end});
+  final IconData icon;
+  final String summary;
+  final DateTime end; // local
+
+  @override
+  State<_Hero> createState() => _HeroState();
+}
+
+class _HeroState extends State<_Hero> {
+  // La cuenta atrás se refresca cada 30 s (un fotograma, nada más).
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Widget _slide(Widget child, Object key) => AnimatedSwitcher(
+        duration: Anim.medium,
+        switchInCurve: Anim.curve,
+        switchOutCurve: Curves.easeIn,
+        layoutBuilder: (cur, prev) => Stack(
+            alignment: Alignment.centerLeft,
+            children: [...prev, if (cur != null) cur]),
+        transitionBuilder: (c, a) => FadeTransition(
+          opacity: a,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, 0.45), end: Offset.zero)
+                .animate(a),
+            child: c,
+          ),
+        ),
+        child: KeyedSubtree(key: ValueKey(key), child: child),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final left = tiempoRestante(widget.end.toUtc());
+    final overdue = widget.end.isBefore(DateTime.now());
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            p.accent.withValues(alpha: 0.20),
+            p.accent.withValues(alpha: 0.07),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.accent.withValues(alpha: 0.25)),
+      ),
+      child: Row(children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+          child: AnimatedSwitcher(
+            duration: Anim.medium,
+            transitionBuilder: (c, a) => RotationTransition(
+              turns: Tween(begin: -0.15, end: 0.0).animate(a),
+              child: ScaleTransition(scale: a, child: c),
+            ),
+            child: Icon(widget.icon,
+                key: ValueKey(widget.icon), color: p.onAccent, size: 22),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _slide(
+                Text(_capitalize(widget.summary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w800)),
+                widget.summary,
+              ),
+              const SizedBox(height: 2),
+              _slide(
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(
+                      overdue
+                          ? Icons.local_fire_department_rounded
+                          : Icons.timer_outlined,
+                      size: 14,
+                      color: overdue ? p.accent : p.secondary),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(_capitalize(left),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: overdue ? p.accent : p.secondary)),
+                  ),
+                ]),
+                left,
+              ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+String _capitalize(String s) =>
+    s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
+/// "Un día / Varios días" con una píldora que se desliza al otro lado.
+class _ModeSwitch extends StatelessWidget {
+  const _ModeSwitch({required this.oneDay, required this.onChanged});
+  final bool oneDay;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    Widget option(bool value, IconData icon, String label) {
+      final on = oneDay == value;
+      final fg = on ? p.onAccent : p.secondary;
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: on ? null : () => onChanged(value),
+          child: Center(
+            child: AnimatedDefaultTextStyle(
+              duration: Anim.medium,
+              curve: Anim.curve,
+              // Sobre el estilo heredado: si no, se pierde la letra de la app.
+              style: DefaultTextStyle.of(context).style.copyWith(
+                    fontSize: 14,
+                    fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                    color: fg,
+                  ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                TweenAnimationBuilder<Color?>(
+                  tween: ColorTween(end: fg),
+                  duration: Anim.medium,
+                  builder: (context, c, child) =>
+                      Icon(icon, size: 18, color: c),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                    child: Text(label,
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: p.background,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Stack(children: [
+        AnimatedAlign(
+          alignment: oneDay ? Alignment.centerLeft : Alignment.centerRight,
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutBack,
+          child: FractionallySizedBox(
+            widthFactor: 0.5,
+            heightFactor: 1,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: p.accent,
+                borderRadius: BorderRadius.circular(11),
+                boxShadow: [
+                  BoxShadow(
+                    color: p.accent.withValues(alpha: 0.35),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Row(children: [
+          option(true, Icons.today_rounded, tr('Un día')),
+          option(false, Icons.date_range_rounded, tr('Varios días')),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Horas rápidas encima de la rueda (la que coincide, resaltada).
+class _QuickTimes extends StatelessWidget {
+  const _QuickTimes({required this.value, required this.onPick});
+  final DateTime value;
+  final ValueChanged<int> onPick;
+
+  static const _hours = [9, 12, 15, 18, 20];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Row(children: [
+      for (final (i, h) in _hours.indexed)
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(left: i == 0 ? 0 : 6),
+            child: Bouncy(
+              pressedScale: 0.92,
+              child: GestureDetector(
+                onTap: () => onPick(h),
+                child: AnimatedContainer(
+                  duration: Anim.medium,
+                  curve: Anim.curve,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: value.hour == h && value.minute == 0
+                        ? p.accent
+                        : p.background,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: Text('$h:00',
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: value.hour == h && value.minute == 0
+                              ? p.onAccent
+                              : null)),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ]);
   }
 }
 
@@ -1162,17 +1422,22 @@ class _Presets extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Column(children: [
-                    AnimatedContainer(
-                      duration: Anim.medium,
-                      curve: Anim.curve,
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: i == on ? p.accent : p.background,
-                        shape: BoxShape.circle,
+                    AnimatedScale(
+                      scale: i == on ? 1.08 : 1,
+                      duration: const Duration(milliseconds: 380),
+                      curve: Curves.easeOutBack,
+                      child: AnimatedContainer(
+                        duration: Anim.medium,
+                        curve: Anim.curve,
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: i == on ? p.accent : p.background,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(icon,
+                            size: 22, color: i == on ? p.onAccent : p.accent),
                       ),
-                      child: Icon(icon,
-                          size: 22, color: i == on ? p.onAccent : p.accent),
                     ),
                     const SizedBox(height: 5),
                     Text(label,
