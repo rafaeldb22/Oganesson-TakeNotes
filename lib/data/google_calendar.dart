@@ -337,9 +337,15 @@ class GoogleCalendar extends ChangeNotifier {
   }
 
   Future<void> _push(NotesRepository repo) async {
+    // Solo los eventos creados aquí: las notas y tareas se quedan en la app
+    // (las que ya se habían subido se quitan de Google abajo).
     final mine = {
       for (final n in repo.calendarItems)
-        if (!n.isCalendarEvent && !n.vault && !repo.isForeign(n)) n.id: n
+        if (n.isCalendarEvent &&
+            !n.isImported &&
+            !n.vault &&
+            !repo.isForeign(n))
+          n.id: n
     };
     // Borradas o sin fecha: fuera de Google.
     for (final id in _pushed.keys.toList()) {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -17,76 +18,148 @@ class WaveTitle extends StatefulWidget {
   State<WaveTitle> createState() => _WaveTitleState();
 }
 
-class _WaveTitleState extends State<WaveTitle>
-    with SingleTickerProviderStateMixin {
-  // Ciclo de 3,2 s: lento y relajado. Dos olas y se para (sin fin, la app
-  // no dejaba nunca de pintar).
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3200),
-  )..repeat(count: 2);
+class _WaveTitleState extends State<WaveTitle> {
+  // Siempre en movimiento, pero a 20 fotogramas por segundo y no a 60: en
+  // una ola lenta no se nota y cada fotograma repinta la ventana entera.
+  // Se para con la app en segundo plano (otra ventana delante, minimizada,
+  // en la bandeja) o tapada (TickerMode).
+  static const _frame = Duration(milliseconds: 50);
+  static const _cycle = 4.0; // segundos por ola
+  final _t = ValueNotifier<double>(0);
+  Timer? _timer;
+  late final AppLifecycleListener _life;
+  bool _visible = true, _enabled = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onStateChange: (s) {
+      _visible = s == AppLifecycleState.resumed;
+      _sync();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _enabled = TickerMode.of(context);
+    _sync();
+  }
+
+  void _sync() {
+    final run = _visible && _enabled;
+    if (run && _timer == null) {
+      _timer = Timer.periodic(_frame, (_) {
+        _t.value = (_t.value + _frame.inMilliseconds / 1000 / _cycle) % 1;
+      });
+    } else if (!run) {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
 
   @override
   void dispose() {
-    _c.dispose();
+    _timer?.cancel();
+    _life.dispose();
+    _t.dispose();
+    _disposeLetters();
     super.dispose();
+  }
+
+  void _disposeLetters() {
+    for (final l in _letters ?? const <List<TextPainter>>[]) {
+      for (final tp in l) {
+        tp.dispose();
+      }
+    }
+  }
+
+  // Cada letra se compone una sola vez, en [_steps] tonos del acento al
+  // brillo; en cada fotograma solo se mueven (sin rehacer el texto).
+  static const _steps = 8;
+  List<List<TextPainter>>? _letters;
+  Object? _letterKey;
+
+  List<List<TextPainter>> _paintersFor(Color accent) {
+    final key = (accent, widget.text, widget.fontSize);
+    if (_letterKey == key) return _letters!;
+    final glow = Color.lerp(accent, Colors.white, 0.45)!;
+    _disposeLetters();
+    _letters = [
+      for (final ch in widget.text.characters)
+        [
+          for (var k = 0; k < _steps; k++)
+            TextPainter(
+              textDirection: TextDirection.ltr,
+              text: TextSpan(
+                text: ch,
+                style: TextStyle(
+                  fontFamily: 'Shrikhand',
+                  fontSize: widget.fontSize,
+                  height: 1.15,
+                  letterSpacing: 0.5,
+                  color: Color.lerp(accent, glow, k / (_steps - 1) * 0.6),
+                  // Sombra desplazada tipo cartel retro.
+                  shadows: [
+                    Shadow(
+                      color: accent.withValues(alpha: 0.28),
+                      offset: const Offset(2.5, 2.5),
+                    ),
+                  ],
+                ),
+              ),
+            )..layout(),
+        ],
+    ];
+    _letterKey = key;
+    return _letters!;
   }
 
   @override
   Widget build(BuildContext context) {
-    final accent = Palette.accent(context);
-    final glow = Color.lerp(accent, Colors.white, 0.45)!;
-    final letters = widget.text.characters.toList();
-    final style = TextStyle(
-      fontFamily: 'Shrikhand',
-      fontSize: widget.fontSize,
-      height: 1.15,
-      letterSpacing: 0.5,
-    );
-
-    // RepaintBoundary: la ola se repinta sola sin arrastrar al resto.
+    final letters = _paintersFor(Palette.accent(context));
+    final w = letters.fold<double>(0, (s, l) => s + l.first.width) + 3;
+    final h = letters.fold<double>(0, (s, l) => math.max(s, l.first.height));
     return RepaintBoundary(
       child: Semantics(
         label: widget.text,
-        child: AnimatedBuilder(
-          animation: _c,
-          builder: (context, _) {
-            final t = _c.value * 2 * math.pi;
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < letters.length; i++)
-                  Builder(builder: (_) {
-                    final phase = t - i * 0.7;
-                    final dy = math.sin(phase) * widget.fontSize * 0.09;
-                    final shine = (math.sin(phase) + 1) / 2; // 0..1
-                    final color = Color.lerp(accent, glow, shine * 0.6)!;
-                    return Transform.translate(
-                      offset: Offset(0, -dy),
-                      child: Transform.rotate(
-                        angle: math.cos(phase) * 0.04,
-                        child: Text(
-                          letters[i],
-                          style: style.copyWith(
-                            color: color,
-                            shadows: [
-                              // Sombra desplazada tipo cartel retro.
-                              Shadow(
-                                color: accent.withValues(alpha: 0.28),
-                                offset: const Offset(2.5, 2.5),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
-              ],
-            );
-          },
+        child: CustomPaint(
+          size: Size(w, h + widget.fontSize * 0.1),
+          painter: _WavePainter(letters, _t, widget.fontSize),
         ),
       ),
     );
   }
+}
+
+class _WavePainter extends CustomPainter {
+  _WavePainter(this.letters, this.t, this.fontSize) : super(repaint: t);
+
+  final List<List<TextPainter>> letters;
+  final ValueNotifier<double> t;
+  final double fontSize;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final base = t.value * 2 * math.pi;
+    final top = fontSize * 0.1;
+    var x = 0.0;
+    for (var i = 0; i < letters.length; i++) {
+      final phase = base - i * 0.7;
+      final shine = (math.sin(phase) + 1) / 2; // 0..1
+      final tp = letters[i][(shine * (letters[i].length - 1)).round()];
+      final dy = math.sin(phase) * fontSize * 0.09;
+      canvas.save();
+      canvas.translate(x + tp.width / 2, top - dy + tp.height / 2);
+      canvas.rotate(math.cos(phase) * 0.04);
+      tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+      canvas.restore();
+      x += tp.width;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WavePainter old) =>
+      old.letters != letters || old.fontSize != fontSize;
 }

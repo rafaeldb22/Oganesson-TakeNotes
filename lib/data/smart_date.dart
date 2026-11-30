@@ -78,7 +78,7 @@ SmartDate? parseSmartDate(String line, {DateTime? now}) {
   // ---- hora
   int? hour, minute;
   final time =
-      take(r'(?:a las?|at|@) ?(\d{1,2})(?:[:.](\d{2}))? ?(am|pm|h)?') ??
+      take(r'(?:hasta las?|antes de las?|a las?|until|by|at|@) ?(\d{1,2})(?:[:.](\d{2}))? ?(am|pm|h)?') ??
           take(r'(\d{1,2}):(\d{2}) ?(am|pm|h)?') ??
           take(r'(\d{1,2})() ?(am|pm)');
   if (time != null) {

@@ -59,15 +59,17 @@ void main() {
       final morning = DateTime(2026, 12, 2, 8);
       final out = reminderTimes(
           _task(DateTime(2026, 12, 2), morning), const ReminderPrefs(), now);
-      expect(out.last.$1.toLocal(), DateTime(2026, 12, 2, 7));
+      expect([for (final (t, _) in out) t.toLocal()].sublist(out.length - 2),
+          [DateTime(2026, 12, 2, 7), morning]);
     });
 
-    test('con hora: una hora antes de que acabe, también los días antes', () {
+    test('con hora: una hora antes de que acabe, también los días antes, y '
+        'el último justo a la hora límite', () {
       final at8pm = DateTime(2026, 12, 15, 20);
       final out = reminderTimes(_task(now, at8pm),
           const ReminderPrefs(week: false, three: false), now);
       expect([for (final (t, _) in out) t.toLocal()],
-          [DateTime(2026, 12, 14, 19), DateTime(2026, 12, 15, 19)]);
+          [DateTime(2026, 12, 14, 19), DateTime(2026, 12, 15, 19), at8pm]);
     });
 
     test('varios avisos el último día', () {

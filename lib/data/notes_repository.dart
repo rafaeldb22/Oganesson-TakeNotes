@@ -161,6 +161,11 @@ class NotesRepository extends ChangeNotifier {
   SharedPreferences? _prefs;
   bool _syncing = false;
   bool _syncAgain = false;
+
+  /// Última `updated_at` vista en la nube: la comprobación periódica solo
+  /// baja lo cambiado desde ahí (el tiempo real ya trae lo demás).
+  DateTime? _serverMark;
+  int _ticks = 0;
   bool _disposed = false;
 
   /// ¿Está abierto el Vault? Mientras no, sus notas no aparecen en ninguna
@@ -256,6 +261,9 @@ class NotesRepository extends ChangeNotifier {
   /// Completada hace 10 minutos o más (o terminada hace 5, si era solo de
   /// calendario): ya no sale en las listas.
   bool isArchived(Note n) {
+    // Un evento no se completa: se queda en el calendario aunque ya pasara
+    // (antes se iba a Completadas y luego a la papelera).
+    if (n.isCalendarEvent) return false;
     final since = DateTime.now().toUtc().difference(_doneSince(n)).inMinutes;
     if (n.done) return since >= completedAfterMinutes;
     return _ended(n) && since >= endedAfterMinutes;
@@ -337,8 +345,15 @@ class NotesRepository extends ChangeNotifier {
   }
 
   /// Lo que sale en el calendario: notas con fecha y eventos importados.
+  /// También lo que ya pasó o se completó (sale tachado), como en Google
+  /// Calendar.
   List<Note> get calendarItems => _notes.values
-      .where((n) => !n.deleted && _visible(n) && n.isTemporal && !n.isEmpty)
+      .where((n) =>
+          !n.deleted &&
+          !n.vault &&
+          !n.archived &&
+          n.isTemporal &&
+          !n.isEmpty)
       .toList()
     ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
 
@@ -541,7 +556,13 @@ class NotesRepository extends ChangeNotifier {
         return;
       }
       _refreshCompleted();
-      sync();
+      // Completa cada ~10 min (borrados, permisos perdidos, relojes
+      // desfasados); el resto, solo lo cambiado.
+      if (++_ticks % 13 == 0 || _serverMark == null) {
+        sync();
+      } else {
+        _syncChanged();
+      }
     });
   }
 
@@ -563,7 +584,11 @@ class NotesRepository extends ChangeNotifier {
 
   // ------------------------------------------------------- cambios notas
 
-  Note createNote({String? folderId, DateTime? dueAt, DateTime? remindAt}) {
+  Note createNote(
+      {String? folderId,
+      DateTime? dueAt,
+      DateTime? remindAt,
+      List<String>? links}) {
     final now = DateTime.now().toUtc();
     final n = Note(
       id: newNoteId(),
@@ -573,6 +598,7 @@ class NotesRepository extends ChangeNotifier {
       folderId: folderId,
       dueAt: dueAt,
       remindAt: remindAt,
+      links: links,
       color: dueAt == null ? null : _timelineColorFor(folderId),
     );
     _notes[n.id] = n;
@@ -1052,6 +1078,51 @@ class NotesRepository extends ChangeNotifier {
 
   // -------------------------------------------------------- sincronizar
 
+  void _markSeen(DateTime t) {
+    final m = _serverMark;
+    if (m == null || t.isAfter(m)) _serverMark = t;
+  }
+
+  /// Comprobación ligera: sube lo pendiente y baja solo las notas cambiadas
+  /// desde [_serverMark] (con 5 min de margen por relojes desfasados).
+  Future<void> _syncChanged() async {
+    final mark = _serverMark;
+    if (_disposed || _syncing || mark == null) return;
+    _syncing = true;
+    try {
+      try {
+        await _pushDirty();
+      } catch (e) {
+        debugPrint('Error al subir: $e');
+      }
+      final since = mark.subtract(const Duration(minutes: 5));
+      final rows = await _client
+          .from('notes')
+          .select()
+          .gt('updated_at', since.toIso8601String());
+      var changed = false;
+      for (final r in rows) {
+        final n = Note.fromRow(r);
+        _markSeen(n.updatedAt);
+        if (_mergeNote(n)) changed = true;
+      }
+      if (changed) {
+        _persist();
+        _notify();
+      }
+      _setStatus(_isClean ? SyncStatus.synced : SyncStatus.pending);
+    } catch (e) {
+      debugPrint('Error al sincronizar: $e');
+      _setStatus(SyncStatus.offline);
+    } finally {
+      _syncing = false;
+      if (_syncAgain && !_disposed) {
+        _syncAgain = false;
+        unawaited(sync());
+      }
+    }
+  }
+
   Future<void> sync() async {
     if (_disposed) return;
     if (_syncing) {
@@ -1077,7 +1148,9 @@ class NotesRepository extends ChangeNotifier {
         if (had != serverHasVault) changed = true;
       }
       for (final r in rows) {
-        if (_mergeNote(Note.fromRow(r))) changed = true;
+        final n = Note.fromRow(r);
+        _markSeen(n.updatedAt);
+        if (_mergeNote(n)) changed = true;
       }
       // Notas ajenas a las que ya no tengo acceso.
       final alive = {for (final r in rows) r['id']};
@@ -1463,12 +1536,30 @@ class NotesRepository extends ChangeNotifier {
           .toList();
       prefs.setString(_cacheKey, jsonEncode(list));
     }
-    prefs.setStringList(_dirtyKey, _dirty.toList());
-    prefs.setString(_foldersKey,
+    // Cada escritura reescribe el archivo de preferencias entero (cientos de
+    // KB en Windows y Android): solo lo que cambió.
+    void put(String key, String value) {
+      if (_written[key] == value) return;
+      _written[key] = value;
+      prefs.setString(key, value);
+    }
+
+    void putList(String key, Iterable<String> v) {
+      final list = v.toList();
+      final joined = list.join('\u0000');
+      if (_written[key] == joined) return;
+      _written[key] = joined;
+      prefs.setStringList(key, list);
+    }
+
+    putList(_dirtyKey, _dirty);
+    put(_foldersKey,
         jsonEncode(_folders.values.map((f) => f.toRow()).toList()));
-    prefs.setStringList(_dirtyFoldersKey, _dirtyFolders.toList());
-    prefs.setStringList(_purgeKey, _purge.toList());
+    putList(_dirtyFoldersKey, _dirtyFolders);
+    putList(_purgeKey, _purge);
   }
+
+  final _written = <String, String>{};
 
   void _schedulePersist() {
     _saveDebounce?.cancel();

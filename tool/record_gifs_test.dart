@@ -11,6 +11,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -903,6 +904,8 @@ void main() {
     _setSize(tester, const Size(560, 600));
     addTearDown(tester.view.reset);
     final rec = _Recorder(tester, pixelRatio: 0.9, stepMs: 60);
+    // El tomate no sale en Android (el valor por defecto de los tests).
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     final pomo = Pomodoro.instance..reset();
     await tester.pumpWidget(MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -932,6 +935,7 @@ void main() {
     rec.save('docs/pomodoro.gif');
     pomo.reset();
     pomodoroPanel.value = false;
+    debugDefaultTargetPlatformOverride = null;
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 2));
   });

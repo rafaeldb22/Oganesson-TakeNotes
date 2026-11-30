@@ -664,6 +664,10 @@ class _Welcome extends StatelessWidget {
       (Icons.event_note_outlined, tr('¿Qué tengo pendiente esta semana?')),
       (Icons.warning_amber_rounded, tr('¿Tengo alguna tarea vencida?')),
       (Icons.wb_sunny_outlined, tr('Hazme un resumen de mi día')),
+      (
+        Icons.event_available_outlined,
+        tr('Mira mi calendario y crea tareas para prepararlo')
+      ),
       (Icons.summarize_outlined, tr('Resume mis notas más recientes')),
     ];
     return ListView(

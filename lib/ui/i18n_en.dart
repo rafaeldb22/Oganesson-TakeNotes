@@ -9,6 +9,21 @@ const enStrings = <String, String>{
   'Seleccionar todo': 'Select all',
   'Descargar en el navegador': 'Download in the browser',
 
+  // --- Calendario: eventos y vista del día
+  'Nuevo evento': 'New event',
+  'Solo en el calendario': 'Only in the calendar',
+  'Nueva tarea': 'New task',
+  'En Notas y en el calendario, con casilla':
+      'In Notes and the calendar, with a checkbox',
+  'Ver el día': 'Open day',
+  'Hasta {0}': 'Until {0}',
+  'Año': 'Year',
+  '{0} evento': '{0} event',
+  '{0} eventos': '{0} events',
+  '{0} por hacer': '{0} to do',
+  '{0} evento o tarea': '{0} event or task',
+  '{0} eventos y tareas': '{0} events and tasks',
+
   // --- Widget
   'Nada para hoy': 'Nothing for today',
   'Próximas': 'Upcoming',
@@ -523,6 +538,8 @@ const enStrings = <String, String>{
   'Pregunta o pide algo…': 'Ask or request something…',
   'Enviar': 'Send',
   '¿Qué tengo pendiente esta semana?': 'What do I have pending this week?',
+  'Mira mi calendario y crea tareas para prepararlo':
+      'Look at my calendar and create tasks to prepare for it',
   '¿Tengo alguna tarea vencida?': 'Do I have any overdue tasks?',
   'Hazme un resumen de mi día': 'Give me a summary of my day',
   'Crea una nota con la lista de la compra: leche, pan y huevos':

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../data/desktop_integration.dart';
@@ -188,6 +189,17 @@ class _StartupSplashState extends State<StartupSplash>
       await Future<void>.delayed(const Duration(milliseconds: 120));
     } else {
       await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+    // Debajo se cargan las notas y se dibuja la lista: con la interfaz
+    // ocupada la animación (que va por tiempo) saltaba al final y el logo no
+    // se veía moverse. Se espera a 3 fotogramas fluidos seguidos (o 1,5 s).
+    final until = DateTime.now().add(const Duration(milliseconds: 1500));
+    var calm = 0;
+    while (mounted && calm < 3 && DateTime.now().isBefore(until)) {
+      final t = DateTime.now();
+      SchedulerBinding.instance.scheduleFrame();
+      await SchedulerBinding.instance.endOfFrame;
+      calm = DateTime.now().difference(t).inMilliseconds < 34 ? calm + 1 : 0;
     }
     if (!mounted) return;
     await _c.forward();

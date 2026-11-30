@@ -237,7 +237,7 @@ class _NotesHomeState extends State<NotesHome> {
         if (open != null) _openFolders.addAll(open);
       });
     }).catchError((_) {});
-    if (!AppConfig.demo) {
+    if (!AppConfig.demo && Updater.instance.supported) {
       WidgetsBinding.instance
           .addPostFrameCallback((_) => checkForUpdatesOnStart(context));
     }
@@ -465,10 +465,11 @@ class _NotesHomeState extends State<NotesHome> {
             () => showTrash(context, repo)),
         PaletteCommand(Icons.shield_outlined, 'Vault', _openVault),
         PaletteCommand(Icons.sync, tr('Sincronizar ahora'), repo.sync),
-        PaletteCommand(
-            Icons.system_update_alt_rounded,
-            tr('Buscar actualizaciones'),
-            () => checkForUpdatesManually(context)),
+        if (Updater.instance.supported)
+          PaletteCommand(
+              Icons.system_update_alt_rounded,
+              tr('Buscar actualizaciones'),
+              () => checkForUpdatesManually(context)),
       ],
     );
   }
@@ -620,10 +621,26 @@ class _NotesHomeState extends State<NotesHome> {
   }
 
   /// Nueva nota temporal que vence el día elegido en el calendario.
-  void _newOnDay(DateTime day) {
+  /// Desde el calendario: un evento (solo en el calendario) o una tarea (sale
+  /// también en Notas, con casilla). Sin [hour], de todo el día.
+  void _newOnDay(DateTime day, {bool event = false, int? hour}) {
+    final DateTime start, due;
+    if (hour == null) {
+      start = Note.dayStart(day);
+      due = Note.dayEnd(day);
+    } else if (event) {
+      // Evento con hora: de [hour] a una hora después.
+      start = DateTime(day.year, day.month, day.day, hour);
+      due = start.add(const Duration(hours: 1));
+    } else {
+      // Tarea con hora: vence a esa hora.
+      start = Note.dayStart(day);
+      due = DateTime(day.year, day.month, day.day, hour);
+    }
     final n = repo.createNote(
-      dueAt: Note.dayEnd(day).toUtc(),
-      remindAt: Note.dayStart(day).toUtc(),
+      dueAt: due.toUtc(),
+      remindAt: start.toUtc(),
+      links: [event ? Note.eventToken : Note.checkToken],
     );
     _open(n.id, autofocus: true);
   }
@@ -1058,6 +1075,8 @@ class _NotesHomeState extends State<NotesHome> {
     }
   }
 
+  bool _listCovered = false;
+
   Widget _editor({required bool showBack}) {
     final key = (_openId, showBack, _openAutofocus);
     if (_editorCache != null && _editorKey == key) return _editorCache!;
@@ -1081,18 +1100,17 @@ class _NotesHomeState extends State<NotesHome> {
   /// no por cambiar el tamaño de la ventana.
   Widget _list(BuildContext context, bool wide) {
     // Con una nota abierta, escribir no rehace la lista en cada tecla: en el
-    // móvil está tapada (se pone al día al cerrar) y en el PC, cada 0,8 s.
+    // móvil está tapada (se pone al día al cerrar) y en el PC, cada 1,5 s.
     if (_openId == null || _listVersion < 0) {
       _listVersion = repo.version;
     } else if (_listVersion != repo.version && wide) {
-      _listCatchUp ??= Timer(const Duration(milliseconds: 800), () {
+      _listCatchUp ??= Timer(const Duration(milliseconds: 1500), () {
         _listCatchUp = null;
         if (mounted) setState(() => _listVersion = repo.version);
       });
     }
     final key = (
       _listVersion,
-      repo.status,
       _query,
       _filter,
       _sort,
@@ -1186,6 +1204,8 @@ class _NotesHomeState extends State<NotesHome> {
               // Si la nota abierta se borró desde otro dispositivo, se cierra.
               final open = _openId == null ? null : repo.byId(_openId!);
               final hasOpen = open != null && !open.deleted;
+              // Al cerrar, la lista se ve desde el primer fotograma.
+              if (!hasOpen) _listCovered = false;
 
               return LayoutBuilder(builder: (context, c) {
                 final wide = c.maxWidth >= _wideBreakpoint;
@@ -1252,23 +1272,34 @@ class _NotesHomeState extends State<NotesHome> {
                       // Al abrir una nota la lista se aparta un poco y se
                       // atenúa (como en iPhone). Si la nota se elimina, la
                       // lista vuelve a su sitio sin animación.
-                      AnimatedSlide(
-                        offset: hasOpen ? const Offset(-0.25, 0) : Offset.zero,
-                        duration: _discarding ? Duration.zero : Anim.slow,
-                        curve: Curves.easeOutCubic,
-                        child: AnimatedOpacity(
-                          opacity: hasOpen ? 0.5 : 1,
+                      // Ya tapada del todo por la nota: no se pinta. Al 50 %
+                      // de opacidad costaba una capa extra en cada fotograma.
+                      Offstage(
+                        offstage: hasOpen && _listCovered,
+                        child: AnimatedSlide(
+                          offset:
+                              hasOpen ? const Offset(-0.25, 0) : Offset.zero,
                           duration: _discarding ? Duration.zero : Anim.slow,
-                          child: IgnorePointer(
-                            ignoring: hasOpen,
-                            child: ExcludeFocus(
-                              excluding: hasOpen,
-                              // Tapada por la nota: sus animaciones paran.
-                              child: TickerMode(
-                                enabled: !hasOpen,
-                                child: KeyedSubtree(
-                                  key: const ValueKey('lista'),
-                                  child: _list(context, false),
+                          curve: Curves.easeOutCubic,
+                          child: AnimatedOpacity(
+                            opacity: hasOpen ? 0.5 : 1,
+                            duration: _discarding ? Duration.zero : Anim.slow,
+                            onEnd: () {
+                              if (mounted && hasOpen != _listCovered) {
+                                setState(() => _listCovered = hasOpen);
+                              }
+                            },
+                            child: IgnorePointer(
+                              ignoring: hasOpen,
+                              child: ExcludeFocus(
+                                excluding: hasOpen,
+                                // Tapada por la nota: sus animaciones paran.
+                                child: TickerMode(
+                                  enabled: !hasOpen,
+                                  child: KeyedSubtree(
+                                    key: const ValueKey('lista'),
+                                    child: _list(context, false),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1832,8 +1863,9 @@ class _NotesHomeState extends State<NotesHome> {
         MenuEntry.section(tr('Aplicación')),
         MenuEntry('avisos', Icons.notifications_active_outlined, tr('Avisos'),
             subtitle: tr('Cuándo recordarte tus tareas')),
-        MenuEntry('update', Icons.system_update_alt_rounded,
-            tr('Buscar actualizaciones')),
+        if (Updater.instance.supported)
+          MenuEntry('update', Icons.system_update_alt_rounded,
+              tr('Buscar actualizaciones')),
         if (desktop.supported)
           MenuEntry(
               'arranque',
@@ -2811,8 +2843,13 @@ class _SyncIndicator extends StatelessWidget {
   const _SyncIndicator({required this.repo});
   final NotesRepository repo;
 
+  // Se escucha a sí mismo: antes el estado iba en la clave de la lista y cada
+  // sincronización (2 cambios de estado cada 45 s) rehacía la lista entera.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: repo, builder: (context, _) => _icon());
+
+  Widget _icon() {
     final (Widget icon, String tip) = switch (repo.status) {
       SyncStatus.syncing => (
           const SizedBox(

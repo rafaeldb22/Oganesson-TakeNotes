@@ -146,7 +146,8 @@ String _dueText(DateTime due, int daysBefore, bool allDay) {
 
 /// Avisos pendientes de una nota, del más cercano al más lejano. Con hora:
 /// una hora antes de la hora en que acaba, en cada día elegido, y el último
-/// día los minutos de [ReminderPrefs.leads]. Sin hora: a la hora elegida.
+/// día los minutos de [ReminderPrefs.leads] más uno justo a la hora límite.
+/// Sin hora: a la hora elegida.
 List<(DateTime, String)> reminderTimes(Note n, ReminderPrefs p, DateTime now) {
   final due = n.dueAt?.toLocal();
   if (due == null) return const [];
@@ -204,7 +205,9 @@ List<(DateTime, String)> reminderTimes(Note n, ReminderPrefs p, DateTime now) {
       add(DateTime(due.year, due.month, due.day - d, due.hour - 1, due.minute),
           _dueText(due, d, false));
     } else {
-      for (final lead in p.leads.isEmpty ? const {60} : p.leads) {
+      // El último aviso, siempre a la hora límite (si vence a las 12, a las
+      // 12), además de los minutos antes elegidos.
+      for (final lead in {...(p.leads.isEmpty ? const {60} : p.leads), 0}) {
         add(
             due.subtract(Duration(minutes: lead)),
             lead == 0

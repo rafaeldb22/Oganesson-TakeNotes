@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/notes_repository.dart';
 import '../models/note.dart';
@@ -7,12 +7,15 @@ import 'anim.dart';
 import 'context_menu.dart';
 import 'format.dart';
 import 'split.dart';
-import 'smooth_scroll.dart';
 import 'theme.dart';
+import 'time_grid.dart';
 import 'urgency.dart';
 import 'i18n.dart';
 
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+DateTime _monday(DateTime d) =>
+    DateTime(d.year, d.month, d.day - (d.weekday - 1));
+DateTime _plusDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 
 const _diasSemana = [
   'lunes',
@@ -24,9 +27,53 @@ const _diasSemana = [
   'domingo'
 ];
 
-/// Calendario mensual: este mes, los 3 anteriores y los 3 siguientes.
-/// Cada nota temporal es una barra desde que empieza hasta su fecha límite,
-/// coloreada como la mecha (menta → rojo) según el punto del periodo.
+String _capital(String s) => '${s[0].toUpperCase()}${s.substring(1)}';
+
+/// Crear en un día: un evento (solo en el calendario) o una tarea (sale
+/// también en Notas, con casilla). Sin [hour], de todo el día.
+typedef NewOnDay = void Function(DateTime day, {bool event, int? hour});
+
+/// Menú para crear en un día o a una hora.
+Future<void> showCreateOnDayMenu(
+    BuildContext context, DateTime day, Offset position, NewOnDay onNew,
+    {int? hour}) async {
+  final date = trf('{0} de {1}', [day.day, tr(mesesNombre[day.month - 1])]);
+  final choice = await showContextMenu(context,
+      position: position,
+      title: hour == null
+          ? '$date · ${tr('Todo el día')}'
+          : '$date · ${hm(hour, 0)}',
+      entries: [
+        MenuEntry('evento', Icons.event_outlined, tr('Nuevo evento'),
+            subtitle: tr('Solo en el calendario')),
+        MenuEntry('tarea', Icons.task_alt_rounded, tr('Nueva tarea'),
+            subtitle: tr('En Notas y en el calendario, con casilla')),
+      ]);
+  if (choice == null) return;
+  onNew(day, event: choice == 'evento', hour: hour);
+}
+
+/// Lo que el mes pinta como línea: lo que dura varios días y lo de un día
+/// entero (lo que tiene hora solo sale en el panel del día).
+bool isMonthLine(Note n) => n.spansDays || n.isAllDay;
+
+/// Cuántas cosas de un día (enteras o con hora) hay cada día del año [year]
+/// (vista Año). Lo que dura varios días no cuenta.
+Map<DateTime, int> busyDays(List<Note> notes, int year) {
+  final out = <DateTime, int>{};
+  for (final n in notes) {
+    if (n.spansDays) continue;
+    final d = _day(n.dueAt!.toLocal());
+    if (d.year == year) out[d] = (out[d] ?? 0) + 1;
+  }
+  return out;
+}
+
+enum CalendarMode { year, month, week }
+
+/// Calendario con vistas Año, Mes y Semana. El mes lleva al lado (debajo en
+/// el móvil) el día elegido por horas; en el mes solo salen como barras las
+/// notas de varios días y las de un día se cuentan en "+N".
 class CalendarView extends StatefulWidget {
   const CalendarView({
     super.key,
@@ -38,7 +85,7 @@ class CalendarView extends StatefulWidget {
 
   final NotesRepository repo;
   final void Function(String id) onOpenNote;
-  final void Function(DateTime day) onNewOnDay;
+  final NewOnDay onNewOnDay;
   final void Function(String id) onEditDates;
 
   @override
@@ -46,143 +93,447 @@ class CalendarView extends StatefulWidget {
 }
 
 class _CalendarViewState extends State<CalendarView> {
-  /// Desplazamiento suave con la rueda del ratón.
-  final _calScroll = SmoothScrollController();
-  final _listScroll = SmoothScrollController();
+  static const _prefKey = 'calendario_vista';
 
-  /// Alto mínimo de una celda: número del día (34) + 7 líneas (32) + "+N"
-  /// (13) + márgenes. Si no cabe, el calendario se desplaza.
-  static const _minCell = 86.0;
+  static const _monthsBefore = calendarMonthsBefore;
+  static const _monthsCount = calendarMonthsBefore + calendarMonthsAfter + 1;
+  static const _weeksBefore = calendarMonthsBefore * 5;
+  static const _weeksCount = _weeksBefore + calendarMonthsAfter * 5;
 
-  static const _before = calendarMonthsBefore;
+  CalendarMode _mode = CalendarMode.month;
 
-  /// Hasta 3 años vista.
-  static const _pagesCount = calendarMonthsBefore + calendarMonthsAfter + 1;
-  late final PageController _pages = PageController(initialPage: _before);
-  int _page = _before;
+  /// Día elegido (el del panel del día).
   DateTime _selected = _day(DateTime.now());
+  late PageController _pages = PageController(initialPage: _pageOf(_selected));
+  late int _page = _pages.initialPage;
+  late int _version = widget.repo.version;
 
-  DateTime _monthAt(int page) {
-    final now = DateTime.now();
-    return DateTime(now.year, now.month - _before + page, 1);
+  @override
+  void initState() {
+    super.initState();
+    widget.repo.addListener(_onRepo);
+    SharedPreferences.getInstance().then((p) {
+      final saved = CalendarMode.values
+          .where((m) => m.name == p.getString(_prefKey))
+          .firstOrNull;
+      if (saved != null && mounted && saved != _mode) {
+        _setMode(saved, save: false);
+      }
+    }).catchError((_) {});
+  }
+
+  /// Solo cuando cambian las notas: el estado de la sincronización también
+  /// avisa y rehacía el calendario entero cada pocos segundos.
+  void _onRepo() {
+    if (mounted && widget.repo.version != _version) {
+      setState(() => _version = widget.repo.version);
+    }
   }
 
   @override
   void dispose() {
+    widget.repo.removeListener(_onRepo);
     _pages.dispose();
-    _calScroll.dispose();
-    _listScroll.dispose();
     super.dispose();
   }
 
-  void _goTo(int page) => _pages.animateToPage(page,
+  DateTime get _today => _day(DateTime.now());
+
+  int get _firstYear => calendarRange().first.year;
+
+  int _pageOf(DateTime d) {
+    final t = _today;
+    return switch (_mode) {
+      CalendarMode.year => d.year - _firstYear,
+      CalendarMode.month =>
+        _monthsBefore + (d.year - t.year) * 12 + d.month - t.month,
+      CalendarMode.week => _weeksBefore +
+          (_monday(d).difference(_monday(t)).inHours / 168).round(),
+    };
+  }
+
+  /// Primer día de la página [p].
+  DateTime _dateOf(int p) {
+    final t = _today;
+    return switch (_mode) {
+      CalendarMode.year => DateTime(_firstYear + p),
+      CalendarMode.month => DateTime(t.year, t.month - _monthsBefore + p, 1),
+      CalendarMode.week => _plusDays(_monday(t), (p - _weeksBefore) * 7),
+    };
+  }
+
+  int get _count => switch (_mode) {
+        CalendarMode.year => calendarRange().last.year - _firstYear + 1,
+        CalendarMode.month => _monthsCount,
+        CalendarMode.week => _weeksCount,
+      };
+
+  void _setMode(CalendarMode m, {DateTime? select, bool save = true}) {
+    setState(() {
+      _mode = m;
+      if (select != null) _selected = select;
+      _pages.dispose();
+      _page = _pageOf(_selected).clamp(0, _count - 1);
+      _pages = PageController(initialPage: _page);
+    });
+    if (!save) return;
+    SharedPreferences.getInstance()
+        .then((p) => p.setString(_prefKey, m.name))
+        .catchError((_) => false);
+  }
+
+  void _goTo(int page) => _pages.animateToPage(page.clamp(0, _count - 1),
       duration: Anim.slow, curve: Curves.easeInOutCubic);
 
-  static List<Note> activeOn(List<Note> notes, DateTime day) =>
-      notes.where((n) {
-        final s = _day(n.periodStart.toLocal());
-        final e = _day(n.dueAt!.toLocal());
-        return !day.isBefore(s) && !day.isAfter(e);
-      }).toList()
-        ..sort(Note.calendarOrder);
+  /// Ver un día en el mes, con su panel.
+  void _openDay(DateTime d) => _setMode(CalendarMode.month, select: d);
 
-  Widget _header(BuildContext context) {
-    final month = _monthAt(_page);
-    final name = tr(mesesNombre[month.month - 1]);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: Anim.medium,
-              layoutBuilder: (current, previous) => Stack(
-                alignment: Alignment.centerLeft,
-                children: [...previous, if (current != null) current],
-              ),
-              transitionBuilder: (c, a) => FadeTransition(
-                opacity: a,
-                child: SlideTransition(
-                  position: Tween(begin: const Offset(0, 0.3), end: Offset.zero)
-                      .animate(a),
-                  child: c,
-                ),
-              ),
-              child: RichText(
-                key: ValueKey(month),
-                text: TextSpan(
-                  style: DefaultTextStyle.of(context).style,
-                  children: [
-                    TextSpan(
-                      text: '${name[0].toUpperCase()}${name.substring(1)} ',
-                      style: const TextStyle(
-                          fontSize: 24, fontWeight: FontWeight.w800),
-                    ),
-                    TextSpan(
-                      text: '${month.year}',
-                      style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w400,
-                          color: Palette.secondary(context)),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          AnimatedOpacity(
-            duration: Anim.fast,
-            opacity: _page == _before ? 0 : 1,
-            child: TextButton(
-              onPressed: _page == _before
-                  ? null
-                  : () {
-                      setState(() => _selected = _day(DateTime.now()));
-                      _goTo(_before);
-                    },
-              child: Text(tr('Hoy')),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Container(
+  void _menu(DateTime day, Offset at, {int? hour}) =>
+      showCreateOnDayMenu(context, day, at, widget.onNewOnDay, hour: hour);
+
+  String _title() {
+    final f = _dateOf(_page);
+    String month(int m) => _capital(tr(mesesNombre[m - 1]));
+    switch (_mode) {
+      case CalendarMode.year:
+        return '${f.year}';
+      case CalendarMode.month:
+        return '${month(f.month)} ${f.year}';
+      case CalendarMode.week:
+        final b = _plusDays(f, 6);
+        if (f.month == b.month) return '${month(f.month)} ${f.year}';
+        String short(int m) => month(m).substring(0, 3);
+        return f.year == b.year
+            ? '${short(f.month)} – ${short(b.month)} ${b.year}'
+            : '${short(f.month)} ${f.year} – ${short(b.month)} ${b.year}';
+    }
+  }
+
+  Widget _modeSwitch(BuildContext context) {
+    final p = Palette.of(context);
+    Widget item(CalendarMode m, String label) {
+      final on = _mode == m;
+      return Bouncy(
+        pressedScale: 0.94,
+        child: GestureDetector(
+          onTap: () => on ? null : _setMode(m),
+          child: AnimatedContainer(
+            duration: Anim.medium,
+            curve: Anim.curve,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: Palette.searchFill(context),
-              borderRadius: BorderRadius.circular(12),
+              color: on ? p.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: tr('Mes anterior'),
-                  onPressed: _page > 0 ? () => _goTo(_page - 1) : null,
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: tr('Mes siguiente'),
-                  onPressed:
-                      _page < _pagesCount - 1 ? () => _goTo(_page + 1) : null,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
-            ),
+            child: Text(label,
+                style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: on ? p.onAccent : p.secondary)),
           ),
-        ],
-      ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+          color: Palette.searchFill(context),
+          borderRadius: BorderRadius.circular(12)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        item(CalendarMode.year, tr('Año')),
+        item(CalendarMode.month, tr('Mes')),
+        item(CalendarMode.week, tr('Semana')),
+      ]),
     );
   }
 
-  Widget _weekdays(BuildContext context) {
-    final d = diasIniciales;
+  Widget _header(BuildContext context, {required bool narrow}) {
+    final onToday = _pageOf(_today) == _page && _selected == _today;
+    final title = AnimatedSwitcher(
+      duration: Anim.medium,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.centerLeft,
+        children: [...previous, if (current != null) current],
+      ),
+      transitionBuilder: (c, a) => FadeTransition(
+        opacity: a,
+        child: SlideTransition(
+          position:
+              Tween(begin: const Offset(0, 0.3), end: Offset.zero).animate(a),
+          child: c,
+        ),
+      ),
+      child: Text(_title(),
+          key: ValueKey(_title()),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+    );
+    final nav = Row(mainAxisSize: MainAxisSize.min, children: [
+      AnimatedOpacity(
+        duration: Anim.fast,
+        opacity: onToday ? 0 : 1,
+        child: TextButton(
+          onPressed: onToday
+              ? null
+              : () {
+                  setState(() => _selected = _today);
+                  _goTo(_pageOf(_today));
+                },
+          child: Text(tr('Hoy')),
+        ),
+      ),
+      Container(
+        decoration: BoxDecoration(
+          color: Palette.searchFill(context),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: tr('Anterior'),
+            onPressed: _page > 0 ? () => _goTo(_page - 1) : null,
+            icon: const Icon(Icons.chevron_left),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: tr('Siguiente'),
+            onPressed: _page < _count - 1 ? () => _goTo(_page + 1) : null,
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ]),
+      ),
+    ]);
+    if (narrow) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(18, 12, 10, 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [Expanded(child: title), nav]),
+          const SizedBox(height: 8),
+          _modeSwitch(context),
+        ]),
+      );
+    }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        children: [
-          for (var i = 0; i < 7; i++)
-            Expanded(
-              child: Center(
-                child: Text(d[i],
+      padding: const EdgeInsets.fromLTRB(20, 14, 12, 8),
+      child: Row(children: [
+        Expanded(child: title),
+        const SizedBox(width: 10),
+        _modeSwitch(context),
+        const SizedBox(width: 6),
+        nav,
+      ]),
+    );
+  }
+
+  // Al cambiar de vista, la nueva entra con un fundido y un leve zoom (la
+  // anterior se va al momento: su PageController ya no existe).
+  Widget _pageView(List<Note> notes, {required bool narrow}) =>
+      TweenAnimationBuilder<double>(
+        key: ValueKey(_mode),
+        tween: Tween(begin: 0, end: 1),
+        duration: Anim.medium,
+        curve: Curves.easeOutCubic,
+        builder: (context, v, child) => Opacity(
+          opacity: v,
+          child: Transform.scale(scale: 0.97 + 0.03 * v, child: child),
+        ),
+        child: _modePages(notes, narrow: narrow),
+      );
+
+  Widget _modePages(List<Note> notes, {required bool narrow}) =>
+      PageView.builder(
+        key: ValueKey(_mode),
+        controller: _pages,
+        itemCount: _count,
+        onPageChanged: (p) => setState(() {
+          _page = p;
+          // En el mes, el día elegido pasa a ese mes (hoy si es el actual).
+          if (_mode == CalendarMode.month) {
+            final d = _dateOf(p);
+            _selected =
+                d.year == _today.year && d.month == _today.month ? _today : d;
+          }
+        }),
+        itemBuilder: (context, p) {
+          final start = _dateOf(p);
+          return RepaintBoundary(
+            child: switch (_mode) {
+              CalendarMode.year => YearGrid(
+                  year: start.year,
+                  focus: start.year == _selected.year ? _selected.month : 1,
+                  notes: notes,
+                  onDay: _openDay,
+                  onMonth: (m) => _setMode(CalendarMode.month, select: m),
+                ),
+              CalendarMode.month => MonthGrid(
+                  month: start,
+                  notes: notes,
+                  selected: _selected,
+                  compact: narrow,
+                  onSelect: (d) => setState(() => _selected = d),
+                  onMenu: (d, at) {
+                    setState(() => _selected = d);
+                    _menu(d, at);
+                  },
+                  onOpen: widget.onOpenNote,
+                  onEditDates: widget.onEditDates,
+                ),
+              CalendarMode.week => TimeGrid(
+                  days: [for (var i = 0; i < 7; i++) _plusDays(start, i)],
+                  notes: notes,
+                  onOpen: widget.onOpenNote,
+                  onEditDates: widget.onEditDates,
+                  onToggleDone: (id) => completeTask(context, widget.repo, id),
+                  onNewAt: (d, hour, at) => _menu(d, at, hour: hour),
+                  onDayTap: _openDay,
+                ),
+            },
+          );
+        },
+      );
+
+  Widget _dayPanel(List<Note> notes) {
+    final dayNotes = [
+      for (final n in notes)
+        if (activeOnDay(n, _selected)) n
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _DayHeader(
+          day: _selected,
+          notes: dayNotes,
+          onNew: (at) => _menu(_selected, at),
+        ),
+        Expanded(
+          child: TimeGrid(
+            key: ValueKey(_selected),
+            days: [_selected],
+            notes: dayNotes,
+            showHeader: false,
+            onOpen: widget.onOpenNote,
+            onEditDates: widget.onEditDates,
+            onToggleDone: (id) => completeTask(context, widget.repo, id),
+            onNewAt: (d, hour, at) => _menu(d, at, hour: hour),
+            onDayTap: (_) {},
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final notes = widget.repo.calendarItems;
+    return LayoutBuilder(builder: (context, c) {
+      final narrow = c.maxWidth < 640;
+      Widget body;
+      if (_mode != CalendarMode.month) {
+        body = _pageView(notes, narrow: narrow);
+      } else if (!narrow) {
+        // El mes y, al lado, el día elegido por horas.
+        body = ResizableSplit(
+          storageKey: 'calendario',
+          initialFraction: 0.64,
+          minLeft: 380,
+          maxLeft: 1100,
+          minRight: 260,
+          left: _pageView(notes, narrow: false),
+          right: RepaintBoundary(child: _dayPanel(notes)),
+        );
+      } else {
+        // Móvil: el mes arriba y el día debajo. Si no queda sitio para el
+        // día, se desplaza todo junto.
+        // Alto para 2 barras bajo el número y el "+N".
+        final cellH = ((c.maxWidth - 16) / 7 * 1.25).clamp(64.0, 80.0);
+        final month = SizedBox(
+            height: cellH * 6 + MonthGrid.weekdaysH,
+            child: _pageView(notes, narrow: true));
+        final divider = Divider(height: 1, color: Palette.separator(context));
+        body = LayoutBuilder(
+          builder: (context, cc) => cc.maxHeight - cellH * 6 - 120 >= 300
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [month, divider, Expanded(child: _dayPanel(notes))],
+                )
+              : ListView(children: [
+                  month,
+                  divider,
+                  SizedBox(height: 460, child: _dayPanel(notes)),
+                ]),
+        );
+      }
+      return ColoredBox(
+        color: Palette.card(context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _header(context, narrow: narrow),
+            Expanded(child: body),
+          ],
+        ),
+      );
+    });
+  }
+}
+
+/// Mes: 6 semanas. Líneas finas para lo que dura varios días y lo de un día
+/// entero; lo que tiene hora solo sale en el panel del día.
+class MonthGrid extends StatelessWidget {
+  const MonthGrid({
+    super.key,
+    required this.month,
+    required this.notes,
+    required this.selected,
+    required this.onSelect,
+    required this.onMenu,
+    required this.onOpen,
+    required this.onEditDates,
+    this.compact = false,
+  });
+
+  final DateTime month;
+  final List<Note> notes;
+  final DateTime selected;
+  final void Function(DateTime) onSelect;
+
+  /// Menú para crear algo ese día (en [Offset], posición en la pantalla).
+  final void Function(DateTime, Offset) onMenu;
+  final void Function(String) onOpen;
+  final void Function(String) onEditDates;
+
+  /// Móvil: celdas más bajas.
+  final bool compact;
+
+  static const weekdaysH = 22.0;
+
+  double get _numberH => compact ? 30 : 38;
+  double get _bar => compact ? 6 : 8; // fila de cada línea
+  double get _line => compact ? 3.5 : 4.5; // grosor
+
+  @override
+  Widget build(BuildContext context) {
+    final gridStart = _monday(DateTime(month.year, month.month, 1));
+    final gridEnd = _plusDays(gridStart, 41);
+    final inGrid = notes.where((n) {
+      final s = _day(n.periodStart.toLocal());
+      final e = _day(n.dueAt!.toLocal());
+      return !e.isBefore(gridStart) && !s.isAfter(gridEnd);
+    }).toList();
+    final lines = inGrid.where(isMonthLine).toList();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Column(children: [
+        SizedBox(
+          height: weekdaysH,
+          child: Row(children: [
+            for (var i = 0; i < 7; i++)
+              Expanded(
+                child: Text(diasIniciales[i],
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -190,654 +541,325 @@ class _CalendarViewState extends State<CalendarView> {
                         color: Palette.secondary(context)
                             .withValues(alpha: i >= 5 ? 0.6 : 1))),
               ),
-            ),
-        ],
-      ),
+          ]),
+        ),
+        Expanded(
+          child: LayoutBuilder(builder: (context, c) {
+            final cellH = c.maxHeight / 6;
+            final colW = c.maxWidth / 7;
+            return Column(children: [
+              for (var w = 0; w < 6; w++)
+                _week(context, _plusDays(gridStart, w * 7), lines, cellH, colW),
+            ]);
+          }),
+        ),
+      ]),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.repo,
-      builder: (context, _) {
-        final notes = widget.repo.calendarItems;
-        final accent = Palette.accent(context);
-
-        Widget grid({required double cellHeight}) => SizedBox(
-              height: cellHeight * 6,
-              child: PageView.builder(
-                controller: _pages,
-                itemCount: _pagesCount,
-                onPageChanged: (p) => setState(() => _page = p),
-                itemBuilder: (context, p) => RepaintBoundary(
-                  child: _MonthGrid(
-                    month: _monthAt(p),
-                    notes: notes,
-                    selected: _selected,
-                    cellHeight: cellHeight,
-                    accent: accent,
-                    onSelect: (d) => setState(() => _selected = d),
-                    onNewOnDay: widget.onNewOnDay,
-                  ),
+  Widget _week(BuildContext context, DateTime monday, List<Note> lines,
+      double cellH, double colW) {
+    final days = [for (var i = 0; i < 7; i++) _plusDays(monday, i)];
+    final bars = layoutSpans(lines, days);
+    final lanes = bars.fold<int>(0, (m, b) => b.lane >= m ? b.lane + 1 : m);
+    // Todas caben: si hay muchas, se juntan (y adelgazan) en vez de ocultarse.
+    final room = cellH - _numberH - 7;
+    final step = lanes == 0 ? _bar : (room / lanes).clamp(2.0, _bar);
+    final thick = (step - (step > 4 ? 2 : 0.8)).clamp(1.2, _line);
+    return SizedBox(
+      height: cellH,
+      child: Stack(children: [
+        Row(children: [
+          for (var i = 0; i < 7; i++) Expanded(child: _cell(context, days[i])),
+        ]),
+        // Líneas finas y sin toque propio: pulsar la celda elige el día y el
+        // panel del día muestra sus nombres. Las que cruzan el día elegido
+        // resaltan; el resto se apaga un poco.
+        for (final b in bars)
+          if (cellH - 7 - thick - b.lane * step >= _numberH - 4)
+            Positioned(
+              // Todas con el mismo margen y de abajo arriba: lo más largo,
+              // abajo del todo.
+              left: b.first * colW + 6,
+              right: (6 - b.last) * colW + 6,
+              top: cellH - 7 - thick - b.lane * step,
+              height: thick,
+              child: IgnorePointer(
+                child: _SpanLine(
+                  note: b.note,
+                  hot: !selected.isBefore(days[b.first]) &&
+                      !selected.isAfter(days[b.last]),
+                  dim: days
+                      .sublist(b.first, b.last + 1)
+                      .every((d) => d.month != month.month),
                 ),
-              ),
-            );
-
-        final dayPanel = _DayPanel(
-          day: _selected,
-          notes: activeOn(notes, _selected),
-          onOpen: widget.onOpenNote,
-          onEditDates: widget.onEditDates,
-          onNew: () => widget.onNewOnDay(_selected),
-          onToggleDone: (id) => completeTask(context, widget.repo, id),
-        );
-
-        return LayoutBuilder(builder: (context, c) {
-          final side = c.maxWidth >= 640;
-
-          if (side) {
-            // Calendario a la izquierda (llena el alto disponible) y las
-            // tareas del día a la derecha, con separador ajustable.
-            final calendar = LayoutBuilder(builder: (context, cc) {
-              final cellH = ((cc.maxHeight - 96) / 6).clamp(_minCell, 130.0);
-              return SingleChildScrollView(
-                controller: _calScroll,
-                child: Column(
-                  children: [
-                    _header(context),
-                    _weekdays(context),
-                    const SizedBox(height: 6),
-                    grid(cellHeight: cellH),
-                    const SizedBox(height: 8),
-                  ],
-                ),
-              );
-            });
-            return ColoredBox(
-              color: Palette.card(context),
-              child: ResizableSplit(
-                storageKey: 'calendario',
-                initialFraction: 0.64,
-                minLeft: 380,
-                maxLeft: 1100,
-                minRight: 240,
-                left: RepaintBoundary(child: calendar),
-                right: RepaintBoundary(child: dayPanel),
-              ),
-            );
-          }
-
-          // Estrecho (móvil): todo en un único desplazamiento, sin capas
-          // que se monten unas encima de otras.
-          final cellH = ((c.maxWidth - 24) / 7 * 0.95).clamp(_minCell, 96.0);
-          final dayNotes = activeOn(notes, _selected);
-          return ColoredBox(
-            color: Palette.card(context),
-            child: ListView(
-              controller: _listScroll,
-              padding: const EdgeInsets.only(bottom: 32),
-              children: [
-                _header(context),
-                _weekdays(context),
-                const SizedBox(height: 6),
-                grid(cellHeight: cellH),
-                const SizedBox(height: 8),
-                Divider(height: 1, color: Palette.separator(context)),
-                _DayHeader(
-                  day: _selected,
-                  count: dayNotes.length,
-                  onNew: () => widget.onNewOnDay(_selected),
-                ),
-                if (dayNotes.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 28),
-                    child: Center(
-                      child: Text(tr('Día libre'),
-                          style: TextStyle(color: Palette.secondary(context))),
-                    ),
-                  )
-                else
-                  for (var i = 0; i < dayNotes.length; i++)
-                    Padding(
-                      key: ValueKey('m-${dayNotes[i].id}'),
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                      child: TempCard(
-                        onCard: true,
-                        note: dayNotes[i],
-                        onOpen: () => widget.onOpenNote(dayNotes[i].id),
-                        onEditDates: () => widget.onEditDates(dayNotes[i].id),
-                        onToggleDone: () =>
-                            completeTask(context, widget.repo, dayNotes[i].id),
-                      )
-                          .animate(delay: (40 * i).ms)
-                          .fadeIn(duration: Anim.medium)
-                          .slideY(begin: 0.12, curve: Anim.curve),
-                    ),
-              ],
-            ),
-          );
-        });
-      },
-    );
-  }
-}
-
-/// Qué se pinta en un día: una nota (o nada) por fila y cuántas no caben.
-class DaySlots {
-  DaySlots(int lanes) : notes = List<Note?>.filled(lanes, null);
-  final List<Note?> notes;
-  int extra = 0;
-}
-
-/// Fila de cada nota en todo el mes. Se reparte por orden de inicio, que usa
-/// el mínimo de filas posible: con hasta 7 a la vez, cada línea conserva su
-/// fila de principio a fin.
-Map<String, int> assignLanes(List<Note> notes) {
-  final items = [
-    for (final n in notes)
-      (n, _day(n.periodStart.toLocal()), _day(n.dueAt!.toLocal())),
-  ]..sort((x, y) {
-      final byStart = x.$2.compareTo(y.$2);
-      if (byStart != 0) return byStart;
-      if (x.$1.isSingleDay != y.$1.isSingleDay) {
-        return x.$1.isSingleDay ? -1 : 1;
-      }
-      final byEnd = y.$3.compareTo(x.$3);
-      return byEnd != 0 ? byEnd : x.$1.id.compareTo(y.$1.id);
-    });
-  final laneEnds = <DateTime>[];
-  final out = <String, int>{};
-  for (final (n, s, e) in items) {
-    var lane = laneEnds.indexWhere((end) => end.isBefore(s));
-    if (lane == -1) {
-      laneEnds.add(e);
-      lane = laneEnds.length - 1;
-    } else {
-      laneEnds[lane] = e;
-    }
-    out[n.id] = lane;
-  }
-  return out;
-}
-
-/// Reparte las notas de una semana en filas. Si una no cabe en la suya y ese
-/// día hay un hueco, lo ocupa: "+N" solo sale cuando hay más notas que filas.
-Map<DateTime, DaySlots> layoutWeek(DateTime monday, List<Note> notes,
-    {int lanes = 7, Map<String, int>? assigned}) {
-  final rows = assigned ?? assignLanes(notes);
-  final days = [
-    for (var i = 0; i < 7; i++)
-      DateTime(monday.year, monday.month, monday.day + i)
-  ];
-  final overflow = List.generate(7, (_) => <Note>[]);
-  final out = {for (final d in days) d: DaySlots(lanes)};
-  for (final n in notes) {
-    final s = _day(n.periodStart.toLocal());
-    final e = _day(n.dueAt!.toLocal());
-    if (e.isBefore(days.first) || s.isAfter(days.last)) continue;
-    final a = s.isBefore(days.first) ? 0 : days.indexOf(s);
-    final b = e.isAfter(days.last) ? 6 : days.indexOf(e);
-    final lane = rows[n.id] ?? lanes;
-    for (var d = a; d <= b; d++) {
-      if (lane < lanes) {
-        out[days[d]]!.notes[lane] = n;
-      } else {
-        overflow[d].add(n);
-      }
-    }
-  }
-  for (var d = 0; d < 7; d++) {
-    final slots = out[days[d]]!;
-    for (final n in overflow[d]) {
-      final free = slots.notes.indexOf(null);
-      if (free == -1) {
-        slots.extra++;
-      } else {
-        slots.notes[free] = n;
-      }
-    }
-  }
-  return out;
-}
-
-class _MonthGrid extends StatelessWidget {
-  const _MonthGrid({
-    required this.month,
-    required this.notes,
-    required this.selected,
-    required this.cellHeight,
-    required this.accent,
-    required this.onSelect,
-    required this.onNewOnDay,
-  });
-
-  final DateTime month;
-  final List<Note> notes;
-  final DateTime selected;
-  final double cellHeight;
-  final Color accent;
-  final void Function(DateTime) onSelect;
-  final void Function(DateTime) onNewOnDay;
-
-  static const _maxLanes = 7;
-  static const _barHeight = 3.0;
-
-  /// Espacio entre una línea y la de encima.
-  static const _barGap = 3.0;
-
-  /// Margen en el inicio y el final de cada tarea.
-  static const _dayGap = 3.0;
-
-  /// Clic derecho en un día: crear una nota ahí.
-  Future<void> _dayMenu(
-      BuildContext context, DateTime day, Offset position) async {
-    onSelect(day);
-    final choice = await showContextMenu(context,
-        position: position,
-        title: trf('{0} de {1}', [day.day, tr(mesesNombre[day.month - 1])]),
-        entries: [
-          MenuEntry(
-              'nueva', Icons.note_add_outlined, tr('Nueva nota este día')),
-        ]);
-    if (choice == 'nueva') onNewOnDay(day);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final first = DateTime(month.year, month.month, 1);
-    // Por calendario, no restando horas: un cambio de hora movería el día.
-    final gridStart =
-        DateTime(first.year, first.month, 1 - (first.weekday - 1));
-    final gridEnd =
-        DateTime(gridStart.year, gridStart.month, gridStart.day + 41);
-    final today = _day(DateTime.now());
-    final visible = notes.where((n) {
-      final s = _day(n.periodStart.toLocal());
-      final e = _day(n.dueAt!.toLocal());
-      return !e.isBefore(gridStart) && !s.isAfter(gridEnd);
-    }).toList();
-    // Filas de todo el mes: una línea no cambia de fila al pasar de semana.
-    final rows = assignLanes(visible);
-    // Las filas que caben bajo el número del día: el resto va a "+N".
-    final lanes = ((cellHeight - 41) / (_barHeight + _barGap))
-        .floor()
-        .clamp(1, _maxLanes);
-    final weeks = [
-      for (var w = 0; w < 6; w++)
-        layoutWeek(
-            DateTime(gridStart.year, gridStart.month, gridStart.day + w * 7),
-            visible,
-            lanes: lanes,
-            assigned: rows),
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Column(
-        children: [
-          for (var w = 0; w < 6; w++)
-            SizedBox(
-              height: cellHeight,
-              child: Stack(
-                children: [
-                  Row(
-                    children: [
-                      for (var d = 0; d < 7; d++)
-                        Expanded(
-                          child: Builder(builder: (context) {
-                            final day = DateTime(gridStart.year,
-                                gridStart.month, gridStart.day + w * 7 + d);
-                            return _cell(context, day, today, weeks[w][day]!);
-                          }),
-                        ),
-                    ],
-                  ),
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: CustomPaint(
-                        painter: _WeekLines(_linesOfWeek(
-                            context,
-                            DateTime(gridStart.year, gridStart.month,
-                                gridStart.day + w * 7),
-                            weeks[w],
-                            lanes)),
-                      ),
-                    ),
-                  ),
-                ],
               ),
             ),
-        ],
-      ),
+      ]),
     );
   }
 
-  /// Una línea por tarea y semana: pintada de una pieza no deja marcas entre
-  /// días. Cada día lleva su tono, y al cambiar de mes se funden.
-  List<_WeekLine> _linesOfWeek(BuildContext context, DateTime monday,
-      Map<DateTime, DaySlots> week, int lanes) {
-    DateTime at(int d) => DateTime(monday.year, monday.month, monday.day + d);
-    final lines = <_WeekLine>[];
-    for (var lane = 0; lane < lanes; lane++) {
-      for (var d = 0; d < 7; d++) {
-        final n = week[at(d)]!.notes[lane];
-        if (n == null) continue;
-        final first = d;
-        while (d < 6 && week[at(d + 1)]!.notes[lane]?.id == n.id) {
-          d++;
-        }
-        final base = n.done
-            ? Palette.secondary(context)
-            : (n.color != null
-                ? themedNoteColor(n.color!)
-                : fuseForTheme(context, notePalette(n)).first);
-        final alpha = n.done ? 0.6 : 0.95;
-        lines.add(_WeekLine(lane, first, d, [
-          for (var i = first; i <= d; i++)
-            base.withValues(
-                alpha: alpha * (at(i).month == month.month ? 1 : 0.45)),
-        ]));
-      }
-    }
-    return lines;
-  }
-
-  Widget _cell(
-      BuildContext context, DateTime day, DateTime today, DaySlots slots) {
+  Widget _cell(BuildContext context, DateTime day) {
+    final p = Palette.of(context);
     final inMonth = day.month == month.month;
-    final isToday = day == today;
+    final isToday = day == _day(DateTime.now());
     final isSel = day == selected;
-    final extra = slots.extra;
-
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => onSelect(day),
-      onSecondaryTapUp: (d) => _dayMenu(context, day, d.globalPosition),
-      child: Stack(
-        // La columna ocupa toda la celda: el número y el círculo de hoy
-        // quedan centrados (antes, sin tareas, se iban a la izquierda).
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(
-            child: AnimatedContainer(
-              duration: Anim.fast,
-              margin: const EdgeInsets.all(2),
-              decoration: BoxDecoration(
-                color:
-                    isSel ? accent.withValues(alpha: 0.12) : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isSel
-                      ? accent.withValues(alpha: 0.7)
-                      : Colors.transparent,
-                  width: 1.5,
-                ),
-              ),
-            ),
+      // Pulsar un día lo elige; pulsar el elegido (o mantener / clic
+      // derecho) abre el menú para crear.
+      onTapUp: (d) => isSel ? onMenu(day, d.globalPosition) : onSelect(day),
+      onLongPressStart: (d) => onMenu(day, d.globalPosition),
+      onSecondaryTapUp: (d) => onMenu(day, d.globalPosition),
+      child: AnimatedContainer(
+        duration: Anim.fast,
+        margin: const EdgeInsets.all(1.5),
+        decoration: BoxDecoration(
+          color: isSel ? p.accent.withValues(alpha: 0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSel ? p.accent.withValues(alpha: 0.7) : Colors.transparent,
+            width: 1.5,
           ),
-          Column(
-            children: [
-              const SizedBox(height: 6),
-              AnimatedContainer(
-                duration: Anim.fast,
-                width: 28,
-                height: 28,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: isToday ? accent : Colors.transparent,
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  '${day.day}',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight:
-                        isToday || isSel ? FontWeight.w800 : FontWeight.w500,
-                    color: isToday
-                        ? Palette.of(context).onAccent
-                        : (inMonth
-                            ? null
-                            : Palette.secondary(context)
-                                .withValues(alpha: 0.45)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (extra > 0)
-            Positioned(
-              top: 5,
-              right: 5,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text('+$extra',
-                    style: TextStyle(
-                        fontSize: 9.5,
-                        height: 1.2,
-                        fontWeight: FontWeight.w800,
-                        color: accent)),
-              ),
+        ),
+        child: Column(children: [
+          SizedBox(height: compact ? 2 : 4),
+          AnimatedContainer(
+            duration: Anim.fast,
+            width: compact ? 24 : 28,
+            height: compact ? 24 : 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isToday ? p.accent : Colors.transparent,
+              shape: BoxShape.circle,
             ),
-        ],
+            child: Text('${day.day}',
+                style: TextStyle(
+                  fontSize: compact ? 12.5 : 13.5,
+                  fontWeight:
+                      isToday || isSel ? FontWeight.w800 : FontWeight.w500,
+                  color: isToday
+                      ? p.onAccent
+                      : (inMonth ? null : p.secondary.withValues(alpha: 0.45)),
+                )),
+          ),
+        ]),
       ),
     );
   }
 }
 
-/// Tramo de una tarea en una semana, del día [first] al [last] (0 = lunes).
-class _WeekLine {
-  const _WeekLine(this.lane, this.first, this.last, this.tones);
-  final int lane, first, last;
-  final List<Color> tones;
-}
-
-class _WeekLines extends CustomPainter {
-  const _WeekLines(this.lines);
-  final List<_WeekLine> lines;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const bar = _MonthGrid._barHeight, step = bar + _MonthGrid._barGap;
-    // Por encima del borde del día seleccionado.
-    const bottom = 5.0;
-    final day = size.width / 7;
-    for (final l in lines) {
-      // La primera fila es la de abajo: las líneas crecen hacia arriba.
-      final top = size.height - bottom - step * (l.lane + 1);
-      final rect = Rect.fromLTWH(l.first * day + _MonthGrid._dayGap, top,
-          (l.last - l.first + 1) * day - _MonthGrid._dayGap * 2, bar);
-      final paint = Paint()..color = l.tones.first;
-      if (l.tones.toSet().length > 1) {
-        paint.shader = LinearGradient(
-          colors: [
-            for (final t in l.tones) ...[t, t]
-          ],
-          stops: [
-            for (var i = 0; i < l.tones.length; i++) ...[
-              (((l.first + i) * day + 4 - rect.left) / rect.width)
-                  .clamp(0.0, 1.0),
-              (((l.first + i + 1) * day - 4 - rect.left) / rect.width)
-                  .clamp(0.0, 1.0),
-            ],
-          ],
-        ).createShader(rect);
-      }
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(rect, const Radius.circular(bar / 2)), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WeekLines old) => true;
-}
-
-class _DayPanel extends StatelessWidget {
-  const _DayPanel({
-    required this.day,
-    required this.notes,
-    required this.onOpen,
-    required this.onEditDates,
-    required this.onNew,
-    required this.onToggleDone,
-  });
-
-  final DateTime day;
-  final List<Note> notes;
-  final void Function(String) onOpen;
-  final void Function(String) onEditDates;
-  final VoidCallback onNew;
-  final void Function(String) onToggleDone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _DayHeader(day: day, count: notes.length, onNew: onNew),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: Anim.medium,
-            child: notes.isEmpty
-                ? Center(
-                    key: ValueKey('vacio-$day'),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.event_available_outlined,
-                            size: 44,
-                            color: Palette.secondary(context)
-                                .withValues(alpha: 0.5)),
-                        const SizedBox(height: 8),
-                        Text(tr('Día libre'),
-                            style:
-                                TextStyle(color: Palette.secondary(context))),
-                      ],
-                    ),
-                  )
-                : ListView.separated(
-                    key: ValueKey('lista-$day'),
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                    itemCount: notes.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (context, i) => TempCard(
-                      onCard: true,
-                      note: notes[i],
-                      onOpen: () => onOpen(notes[i].id),
-                      onEditDates: () => onEditDates(notes[i].id),
-                      onToggleDone: () => onToggleDone(notes[i].id),
-                    )
-                        .animate(delay: (40 * i).ms)
-                        .fadeIn(duration: Anim.medium)
-                        .slideY(begin: 0.12, curve: Anim.curve),
-                  ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Tarjeta de una nota temporal con su mecha de tiempo.
-class TempCard extends StatelessWidget {
-  const TempCard({
-    super.key,
+/// Línea fina de algo que dura varios días, con su color.
+class _SpanLine extends StatelessWidget {
+  const _SpanLine({
     required this.note,
-    required this.onOpen,
-    required this.onEditDates,
-    required this.onToggleDone,
-    this.onCard = false,
+    required this.hot,
+    required this.dim,
   });
 
   final Note note;
-  final VoidCallback onOpen;
-  final VoidCallback onEditDates;
-  final VoidCallback onToggleDone;
-
-  /// true si va encima de un panel blanco (calendario): se usa el gris suave.
-  final bool onCard;
+  final bool hot, dim;
 
   @override
   Widget build(BuildContext context) {
-    final color = urgencyColor(context, note);
-    return _HoverCard(
-      color: onCard ? Palette.background(context) : Palette.card(context),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          // Sin la mancha gris al pasar el ratón: lo hace _HoverCard.
-          hoverColor: Colors.transparent,
-          onTap: onOpen,
-          onLongPress: onEditDates,
-          onSecondaryTap: onEditDates,
+    final a = (note.done || note.isPast() ? 0.45 : 1.0) *
+        (hot ? 1 : 0.55) *
+        (dim ? 0.5 : 1);
+    const r = Radius.circular(99);
+    return AnimatedContainer(
+      duration: Anim.fast,
+      decoration: BoxDecoration(
+        color: calendarColor(context, note).withValues(alpha: a),
+        borderRadius: const BorderRadius.all(r),
+      ),
+    );
+  }
+}
+
+/// Año: los 12 meses en pequeño. Cada día con algo se tiñe (más cuanto más
+/// hay); pulsar un día lo abre en el mes.
+class YearGrid extends StatefulWidget {
+  const YearGrid({
+    super.key,
+    required this.year,
+    required this.notes,
+    required this.onDay,
+    required this.onMonth,
+    this.focus = 1,
+  });
+
+  final int year;
+  final List<Note> notes;
+  final void Function(DateTime) onDay;
+  final void Function(DateTime) onMonth;
+
+  /// Mes (1-12) que se ve al abrir, centrado si se puede.
+  final int focus;
+
+  @override
+  State<YearGrid> createState() => _YearGridState();
+}
+
+class _YearGridState extends State<YearGrid> {
+  ScrollController? _scroll;
+
+  @override
+  void dispose() {
+    _scroll?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final year = widget.year, onDay = widget.onDay, onMonth = widget.onMonth;
+    final busy = busyDays(widget.notes, year);
+    return LayoutBuilder(builder: (context, c) {
+      final cols = c.maxWidth < 520 ? 2 : (c.maxWidth < 900 ? 3 : 4);
+      // La primera vez, con el mes que toca a la vista.
+      _scroll ??= () {
+        final cellW = (c.maxWidth - 24 - (cols - 1) * 10) / cols;
+        final rowH = cellW / 0.92 + 10;
+        final rows = (12 / cols).ceil();
+        final top = 4 + (widget.focus - 1) ~/ cols * rowH;
+        final max = 4 + rows * rowH - 10 + 24 - c.maxHeight;
+        final want = top - (c.maxHeight - rowH) / 2;
+        return ScrollController(
+            initialScrollOffset: max <= 0 ? 0 : want.clamp(0.0, max));
+      }();
+      return GridView.builder(
+        controller: _scroll,
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: 0.92,
+        ),
+        itemCount: 12,
+        itemBuilder: (context, m) => _MiniMonth(
+          month: DateTime(year, m + 1),
+          busy: busy,
+          onDay: onDay,
+          onMonth: onMonth,
+        ),
+      );
+    });
+  }
+}
+
+class _MiniMonth extends StatelessWidget {
+  const _MiniMonth({
+    required this.month,
+    required this.busy,
+    required this.onDay,
+    required this.onMonth,
+  });
+
+  final DateTime month;
+  final Map<DateTime, int> busy;
+  final void Function(DateTime) onDay;
+  final void Function(DateTime) onMonth;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final today = _day(DateTime.now());
+    final start = _monday(month);
+    final isThisMonth = month.year == today.year && month.month == today.month;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+      decoration: BoxDecoration(
+        color: isThisMonth ? p.accent.withValues(alpha: 0.06) : null,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => onMonth(month),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(6, 10, 10, 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!note.checkable && !note.done)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
-                    child: Icon(Icons.event_rounded, size: 22, color: color),
-                  )
-                else
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip:
-                        note.done ? tr('Marcar pendiente') : tr('Completar'),
-                    onPressed: onToggleDone,
-                    icon: AnimatedSwitcher(
-                      duration: Anim.medium,
-                      transitionBuilder: (c, a) => ScaleTransition(
-                          scale: CurvedAnimation(
-                              parent: a, curve: Curves.easeOutBack),
-                          child: c),
-                      child: Icon(
-                        note.done
-                            ? Icons.check_circle
-                            : Icons.radio_button_unchecked,
-                        key: ValueKey(note.done),
-                        color: note.done ? color : Palette.secondary(context),
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: 2),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 4),
-                      Text(
-                        note.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: Text(_capital(tr(mesesNombre[month.month - 1])),
+                style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: isThisMonth ? p.accent : null)),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(children: [
+          for (final d in diasIniciales)
+            Expanded(
+              child: Text(d,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: p.secondary)),
+            ),
+        ]),
+        const SizedBox(height: 2),
+        Expanded(
+          child: Column(children: [
+            for (var w = 0; w < 6; w++)
+              Expanded(
+                child: Row(children: [
+                  for (var i = 0; i < 7; i++)
+                    Expanded(
+                        child: _dayCell(
+                            context, _plusDays(start, w * 7 + i), today)),
+                ]),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _dayCell(BuildContext context, DateTime d, DateTime today) {
+    if (d.month != month.month) return const SizedBox();
+    final p = Palette.of(context);
+    final n = busy[d] ?? 0;
+    final isToday = d == today;
+    return Tooltip(
+      message: n == 0
+          ? fechaDia(d)
+          : '${fechaDia(d)} · ${trn(n, '{0} evento o tarea', '{0} eventos y tareas')}',
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () => onDay(d),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 26, maxHeight: 26),
+            child: AspectRatio(
+              aspectRatio: 1,
+              child: Container(
+                margin: const EdgeInsets.all(1),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isToday
+                      ? p.accent
+                      : (n == 0
+                          ? null
+                          : p.accent.withValues(
+                              alpha: (0.08 + 0.06 * n).clamp(0.08, 0.32))),
+                ),
+                child: FittedBox(
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Text('${d.day}',
                         style: TextStyle(
-                          fontSize: 15.5,
-                          height: 1.25,
-                          fontWeight: FontWeight.w600,
-                          decoration:
-                              note.done ? TextDecoration.lineThrough : null,
-                          color: note.done ? Palette.secondary(context) : null,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TimeBar(note: note),
-                    ],
+                            fontSize: 11,
+                            fontWeight: n > 0 || isToday
+                                ? FontWeight.w800
+                                : FontWeight.w400,
+                            color: isToday
+                                ? p.onAccent
+                                : (n > 0 ? null : p.secondary))),
                   ),
                 ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  tooltip: tr('Cambiar fechas'),
-                  onPressed: onEditDates,
-                  icon: Icon(Icons.edit_calendar_outlined,
-                      color: Palette.secondary(context), size: 19),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -846,122 +868,73 @@ class TempCard extends StatelessWidget {
   }
 }
 
-/// Cabecera del día seleccionado: día de la semana, fecha, nº de tareas y
-/// botón para crear una tarea ese día. El botón va en su propia fila para
-/// que nunca se monte sobre la fecha.
+/// Cabecera del día elegido: día de la semana, fecha, qué hay (eventos,
+/// tareas, pendientes) y botón para crear algo ese día.
 class _DayHeader extends StatelessWidget {
   const _DayHeader(
-      {required this.day, required this.count, required this.onNew});
+      {required this.day, required this.notes, required this.onNew});
   final DateTime day;
-  final int count;
-  final VoidCallback onNew;
+  final List<Note> notes;
+  final void Function(Offset at) onNew;
 
   @override
   Widget build(BuildContext context) {
     final sameYear = day.year == DateTime.now().year;
+    final events = notes.where((n) => n.isCalendarEvent).length;
+    final tasks = notes.length - events;
+    final pending = notes.where((n) => n.checkable && !n.done).length;
+    final parts = [
+      if (events > 0) trn(events, '{0} evento', '{0} eventos'),
+      if (tasks > 0) trn(tasks, '{0} tarea', '{0} tareas'),
+      if (pending > 0) trf('{0} por hacer', [pending]),
+    ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 16, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(tr(_diasSemana[day.weekday - 1]).toUpperCase(),
-                    style: TextStyle(
-                        fontSize: 11.5,
-                        letterSpacing: 1.2,
-                        fontWeight: FontWeight.w700,
-                        color: Palette.accent(context))),
-                const SizedBox(height: 2),
-                Text(
-                    sameYear
-                        ? trf('{0} de {1}',
-                            [day.day, tr(mesesNombre[day.month - 1])])
-                        : trf('{0} de {1} de {2}', [
-                            day.day,
-                            tr(mesesNombre[day.month - 1]),
-                            day.year
-                          ]),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 2),
-                Text(
-                  count == 0
-                      ? tr('Sin tareas')
-                      : trn(count, '{0} tarea', '{0} tareas'),
+      padding: const EdgeInsets.fromLTRB(20, 14, 14, 10),
+      child: Row(children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tr(_diasSemana[day.weekday - 1]).toUpperCase(),
                   style: TextStyle(
-                      color: Palette.secondary(context), fontSize: 13),
-                ),
-              ],
-            ),
+                      fontSize: 11.5,
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: Palette.accent(context))),
+              const SizedBox(height: 2),
+              Text(
+                  sameYear
+                      ? trf('{0} de {1}',
+                          [day.day, tr(mesesNombre[day.month - 1])])
+                      : trf('{0} de {1} de {2}',
+                          [day.day, tr(mesesNombre[day.month - 1]), day.year]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 2),
+              Text(parts.isEmpty ? tr('Día libre') : parts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: Palette.secondary(context), fontSize: 13)),
+            ],
           ),
-          const SizedBox(width: 8),
-          Bouncy(
+        ),
+        const SizedBox(width: 8),
+        Builder(
+          builder: (context) => Bouncy(
             child: IconButton.filledTonal(
-              tooltip: tr('Nueva tarea este día'),
-              onPressed: onNew,
+              tooltip: tr('Nuevo evento o tarea'),
+              onPressed: () {
+                final box = context.findRenderObject() as RenderBox;
+                onNew(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+              },
               icon: const Icon(Icons.add_rounded),
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Tarjeta con un resaltado limpio al pasar el ratón: borde suave del color
-/// del tema, sombra ligera y un poco de tinte (en vez del gris plano del
-/// InkWell). Al pulsar encoge un poco.
-class _HoverCard extends StatefulWidget {
-  const _HoverCard({required this.color, required this.child});
-  final Color color;
-  final Widget child;
-
-  @override
-  State<_HoverCard> createState() => _HoverCardState();
-}
-
-class _HoverCardState extends State<_HoverCard> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = Palette.accent(context);
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: Bouncy(
-        pressedScale: 0.985,
-        child: AnimatedContainer(
-          duration: Anim.medium,
-          curve: Anim.curve,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: _hover
-                ? Color.alphaBlend(accent.withValues(alpha: 0.05), widget.color)
-                : widget.color,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: _hover
-                  ? accent.withValues(alpha: 0.45)
-                  : accent.withValues(alpha: 0),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: accent.withValues(alpha: _hover ? 0.14 : 0),
-                blurRadius: _hover ? 16 : 0,
-                offset: Offset(0, _hover ? 5 : 0),
-              ),
-            ],
-          ),
-          child: widget.child,
         ),
-      ),
+      ]),
     );
   }
 }

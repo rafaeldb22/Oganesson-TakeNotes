@@ -39,7 +39,10 @@ class Updater {
 
   static const _kSkipped = 'update_skipped_version';
 
-  bool get supported => !kIsWeb && (Platform.isWindows || Platform.isAndroid);
+  bool get supported =>
+      !const bool.fromEnvironment('STORE_BUILD') &&
+      !kIsWeb &&
+      (Platform.isWindows || Platform.isAndroid);
 
   String get _assetName =>
       Platform.isWindows ? 'Oganesson-Setup.exe' : 'Oganesson.apk';

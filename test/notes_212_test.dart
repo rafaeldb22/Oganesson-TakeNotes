@@ -8,16 +8,6 @@ import 'package:notas/data/note_attachments.dart';
 import 'package:notas/data/note_board.dart';
 import 'package:notas/data/note_factory.dart';
 import 'package:notas/models/note.dart';
-import 'package:notas/ui/calendar_view.dart';
-
-Note _task(String id, DateTime from, DateTime to) => Note(
-      id: id,
-      content: id,
-      createdAt: from.toUtc(),
-      updatedAt: from.toUtc(),
-      remindAt: from.toUtc(),
-      dueAt: to.toUtc(),
-    );
 
 BoardStroke _line(double x0, double x1) => BoardStroke(0, 2, [
       for (var x = x0; x <= x1; x += 1) Offset(x, 0),
@@ -27,31 +17,6 @@ BoardStroke _line(double x0, double x1) => BoardStroke(0, 2, [
 
 void main() {
   group('2.13', () {
-    test('siete líneas solapadas conservan su fila toda la semana', () {
-      final monday = DateTime(2026, 11, 23);
-      final notes = [
-        for (var i = 0; i < 7; i++)
-          _task('n$i', DateTime(2026, 11, 23 + (i % 2), 9),
-              DateTime(2026, 11, 28, 18)),
-      ];
-      final rows = assignLanes(notes);
-      expect(rows.values.toSet().length, 7);
-      final week = layoutWeek(monday, notes, assigned: rows);
-      final sat = week[DateTime(2026, 11, 28)]!;
-      expect(sat.extra, 0);
-      for (final n in notes) {
-        expect(sat.notes[rows[n.id]!]?.id, n.id);
-      }
-    });
-
-    test('dos tareas que no coinciden comparten fila', () {
-      final rows = assignLanes([
-        _task('a', DateTime(2026, 11, 23, 9), DateTime(2026, 11, 24, 9)),
-        _task('b', DateTime(2026, 11, 26, 9), DateTime(2026, 11, 27, 9)),
-      ]);
-      expect(rows['a'], rows['b']);
-    });
-
     test('un archivo conectado no entra en el texto de la nota', () {
       final n = Note(
           id: 'n',
@@ -108,37 +73,6 @@ void main() {
       final back = BoardImage.fromJson(jsonDecode(jsonEncode(img.toJson())))!;
       expect(back.center.dx, closeTo(img.center.dx, 1e-6));
       expect(back.bounds.width, closeTo(img.bounds.width, 1e-6));
-    });
-  });
-
-  group('calendario', () {
-    final monday = DateTime(2026, 11, 23);
-    DateTime day(int i, [int h = 12]) => DateTime(2026, 11, 23 + i, h);
-
-    test('una tarea usa un hueco libre en vez de quedarse en +N', () {
-      // Tres líneas ocupan el lunes y el martes; la cuarta empieza el martes
-      // y llega al jueves, cuando ya hay sitio.
-      final notes = [
-        _task('a', day(0), day(1)),
-        _task('b', day(0), day(1)),
-        _task('c', day(0), day(1)),
-        _task('d', day(1), day(3)),
-      ];
-      final w = layoutWeek(monday, notes, lanes: 3);
-      expect(w[DateTime(2026, 11, 24)]!.extra, 1);
-      final wed = w[DateTime(2026, 11, 25)]!;
-      expect(wed.extra, 0);
-      expect(wed.notes.map((n) => n?.id), contains('d'));
-    });
-
-    test('solo hay +N cuando hay más tareas que filas', () {
-      final notes = [
-        for (final id in ['a', 'b', 'c', 'd']) _task(id, day(2, 9), day(2, 18)),
-      ];
-      final slots =
-          layoutWeek(monday, notes, lanes: 3)[DateTime(2026, 11, 25)]!;
-      expect(slots.notes.whereType<Note>().length, 3);
-      expect(slots.extra, 1);
     });
   });
 

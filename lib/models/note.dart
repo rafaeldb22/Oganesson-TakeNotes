@@ -177,10 +177,25 @@ class Note {
     return d != null && d.hour == 23 && d.minute == 59;
   }
 
-  /// Evento importado de un `.ics`: solo se ve en el calendario.
+  /// Evento importado (de un `.ics` o de Google Calendar).
   /// shortcut: se reconoce por su id (UUID v5 de `icsNoteId`, las notas usan
   /// v4); añadir una columna si algún día se puede convertir en nota normal.
-  bool get isCalendarEvent => id.length == 36 && id[14] == '5';
+  bool get isImported => id.length == 36 && id[14] == '5';
+
+  /// Marca en [links] de los eventos creados en el calendario.
+  static const eventToken = 'opt:event';
+
+  /// Evento: solo se ve en el calendario, nunca en la lista de notas (pero
+  /// se puede abrir y escribir dentro). Los importados también lo son.
+  bool get isCalendarEvent => isImported || links.contains(eventToken);
+
+  /// Ocupa más de un día en el calendario (sale como línea en el mes).
+  bool get spansDays {
+    final d = dueAt;
+    if (d == null) return false;
+    final s = periodStart.toLocal(), e = d.toLocal();
+    return DateTime(s.year, s.month, s.day) != DateTime(e.year, e.month, e.day);
+  }
 
   /// Nota de un solo día: empieza a las 00:00 locales del día en que vence.
   /// shortcut: se guarda en `remindAt` para no necesitar otra migración; si se

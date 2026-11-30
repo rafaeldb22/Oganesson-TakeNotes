@@ -870,8 +870,40 @@ class _NoteEditorState extends State<NoteEditor> {
           ChangeSource.local);
       _lastSaved = _richJson();
       _applyingRemote = false;
+    } else if (remoteRich == _lastSaved && _metaOf(n) == _lastMeta) {
+      // Mi propia tecla: Quill ya se pintó solo. Reconstruir todo el editor
+      // en cada tecla daba lag en el móvil; la línea de estadísticas y la
+      // pista de fecha se ponen al día tras una pausa.
+      _calmRebuild?.cancel();
+      _calmRebuild = Timer(const Duration(milliseconds: 700), () {
+        if (mounted) setState(() {});
+      });
+      return;
     }
+    _lastMeta = _metaOf(n);
     setState(() {});
+  }
+
+  Timer? _calmRebuild;
+  int? _lastMeta;
+
+  /// Lo que el editor pinta de la nota aparte del texto.
+  int _metaOf(Note n) {
+    final f = repo.folderById(n.folderId);
+    return Object.hash(
+        n.pinned,
+        n.folderId,
+        f?.name,
+        f?.color,
+        n.color,
+        n.dueAt,
+        n.remindAt,
+        n.done,
+        n.vault,
+        Object.hashAll(n.links),
+        repo.canEdit(n),
+        repo.isForeign(n),
+        repo.folders.length);
   }
 
   /// Al empezar a mover una foto o un archivo, fuera la selección de texto.
@@ -901,6 +933,7 @@ class _NoteEditorState extends State<NoteEditor> {
       _renameFromBoard();
     }
     _dupTimer?.cancel();
+    _calmRebuild?.cancel();
     _titleCtrl.dispose();
     _findSub?.cancel();
     _findCtrl.dispose();

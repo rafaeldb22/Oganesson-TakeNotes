@@ -1915,6 +1915,13 @@ class AiTools {
         'due': _s('Fecha límite, ISO 8601 en hora local, p. ej. '
             '2026-11-28T20:00 (opcional).'),
         'start': _s('Inicio del periodo de la tarea, ISO 8601 (opcional).'),
+        'task': {
+          'type': 'BOOLEAN',
+          'description': 'Tarea con casilla para marcarla hecha. Por defecto '
+              'sí cuando lleva "due"; false para una nota con fecha sin casilla.'
+        },
+        'related': _s('Id de un evento o nota (de list_calendar o list_notes) '
+            'con el que enlazarla, p. ej. el examen que prepara (opcional).'),
         'pinned': {
           'type': 'BOOLEAN',
           'description': 'Fijarla arriba de la lista.'
@@ -2511,7 +2518,12 @@ class AiTools {
         final due = _due(a['due']);
         final start = _date(a['start']);
         final folder = '${a['folder'] ?? ''}'.trim();
+        final related = _note(a['related']);
         final n = repo.createNote(
+          links: [
+            if (due != null && a['task'] != false) Note.checkToken,
+            if (related != null) related.id,
+          ],
           folderId: folder.isEmpty ? null : _folderId(folder),
           dueAt: due?.toUtc(),
           remindAt: due == null
@@ -3114,6 +3126,7 @@ Cómo trabajar:
 - Cada mensaje del usuario lleva al final un bloque <contexto> con la fecha y hora actuales, sus carpetas y su próxima agenda. Úsalo para entender "hoy", "mañana", "el viernes"… y para contestar sin llamar a funciones si ya basta. Las fechas que envíes van en ISO 8601 en hora local, sin zona; una fecha límite sin hora significa todo el día.
 - Una tarea es una nota con fecha límite ("due"); "start" es el inicio de su periodo.
 - Eventos del calendario: los importados de un .ics salen en list_calendar con kind=event, no en list_notes. Puedes leerlos y también cambiarlos, completarlos, moverlos de fecha o borrarlos con las mismas funciones que una nota. Nunca digas que son de solo lectura. Para encontrarlos por nombre usa list_calendar con query; si piden borrar o cambiar varios, haz todas las llamadas en la misma respuesta.
+- Para preparar lo que hay en el calendario (exámenes, entregas, viajes, reuniones…): mira list_calendar, lee los eventos que importen con read_note y crea tareas con create_note, con "due" antes del evento y related = id del evento. Reparte el trabajo en varios días si hace falta y no dupliques tareas que ya existan (míralo con list_tasks).
 - Para planificar o decir qué hacer primero, mira list_calendar y ordena por lo que vence antes, teniendo en cuenta los eventos y los choques de horario.
 - Si la petición es clara, hazla sin preguntar. Si es ambigua de verdad (varias notas encajan, falta la fecha…), haz una sola pregunta concreta antes de cambiar nada.
 - Crear, cambiar, mover, fijar o poner fechas se hace al momento (cada cambio se puede deshacer desde su ficha). Solo BORRAR pide confirmación: si son varios, haz TODAS las llamadas juntas en una misma respuesta y la app enseña una sola lista para aprobarlos con un botón. No pidas tú la confirmación en el chat. Si rechaza alguno, no insistas.
@@ -3217,8 +3230,13 @@ $m
     // Lo más cercano, para contestar sin gastar una llamada.
     final utc = now.toUtc();
     final soon = utc.add(const Duration(days: 7));
+    // Un evento que ya pasó no está pendiente (solo las tareas vencen).
     final open = repo.calendarItems
-        .where((n) => !n.vault && !repo.isForeign(n) && !n.done)
+        .where((n) =>
+            !n.vault &&
+            !repo.isForeign(n) &&
+            !n.done &&
+            (n.checkable || !n.isPast()))
         .toList();
     final overdue = open.where((n) => n.dueAt!.isBefore(utc)).length;
     final next = open

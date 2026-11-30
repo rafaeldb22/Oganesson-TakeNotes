@@ -240,7 +240,7 @@ that it still arrives. On Windows, check toasts are enabled first:
 
 - Google Calendar (3.15): `lib/data/google_calendar.dart` (desktop OAuth with PKCE on a loopback port; the
   client secret comes from `--dart-define=GOOGLE_CLIENT_SECRET`, GitHub secret of the same name; never commit it).
-  Pushes own dated notes as events tagged `extendedProperties.private.oganesson`, pulls the rest as v5-id calendar
+  Pushes only own calendar events (`Note.isCalendarEvent`, not notes or tasks) tagged `extendedProperties.private.oganesson`, pulls the rest as v5-id calendar
   events via `repo.syncGoogleEvents`. Android needs its own OAuth client (package com.rafa.notas + SHA-1 of
   platform/android/debug.keystore).
 
@@ -251,6 +251,23 @@ that it still arrives. On Windows, check toasts are enabled first:
   photo stays private in Storage). Whiteboard multi-finger taps: `_multiTap` in `whiteboard.dart`.
   On Android there is no pomodoro tomato (`_PomodoroStack`); the notification carries a progress bar,
   refreshed every 1 % (`PomodoroSync._progress`), and tapping it opens the panel (payload `pomodoro`).
+
+- 4.2: calendar terms are **Nota** (list), **Tarea** (dated + `opt:check`, in Notes and calendar) and
+  **Evento** (calendar only: `Note.isCalendarEvent` = imported v5 id (`isImported`) or the `opt:event`
+  token; created from the calendar menu, pushed to Google like other own notes; never "completed" or
+  auto-trashed: `isArchived` is false for events). `repo.calendarItems` includes past and done items.
+  `lib/ui/calendar_view.dart` = `CalendarView` (Year / Month / Week, `CalendarMode`, saved in
+  `calendario_vista`, one `PageView` per mode; Month has the selected day by hours beside it, below on
+  the phone) + `MonthGrid` (thin lines for `isMonthLine` = multi-day and all-day items, longest at the bottom,
+  squeezed instead of hidden; timed items only in the day panel) + `YearGrid` (tint = one-day items
+  per day, `busyDays`; opens scrolled to the selected month). Calendar colours are shades of the theme
+  accent (`calendarColor`). One-day timed items are one-hour blocks. `WaveTitle` animates always at
+  20 fps with pre-laid-out letters (pauses when the app isn't resumed or under TickerMode); the
+  45 s repository poll only fetches rows newer than `_serverMark` (full sync every ~10 min); `lib/ui/time_grid.dart` = `TimeGrid` (Week and the day panel), `layoutDay`,
+  `layoutSpans`, `TimeBlock`, `SpanBarView`. Preview the design with
+  `flutter test tool/calendar_shots_test.dart` (PNGs in `build/calendar_shots/`). Windows runner
+  disables Impeller (`set_impeller_switch`, added by `prepare_windows.ps1`): Skia measured lighter on
+  Windows. The editor only rebuilds on its own keystrokes after a 700 ms pause (`_metaOf`).
 
 ## Conventions
 

@@ -2,6 +2,59 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [4.2.0] — 2026-11-30
+
+### Added
+- **Year, Month and Week views** (the choice is remembered). Month keeps the selected day next to it
+  (below on the phone) **by hours, like Google Calendar**: timed tasks and events are blocks (side by
+  side when they overlap), all-day and multi-day items are titled bars on top ("until Fri 5 Dec"),
+  past items are dimmed and a red line marks the current time, with the time shown in the hours
+  column; its header says how many events, tasks and to-dos the day has. The all-day area grows to
+  show every bar. Week shows the seven days by hours. Year shows the twelve months, opens on the
+  current month, and tints days by how many one-day tasks and events they have; tap a day to open it.
+- **Events**: tap the selected day (or press and hold / right-click a day, or tap a free hour) to
+  create a **New event** — it lives only in the
+  calendar, never in the notes list, but you can open it and write inside — or a **New task**, which
+  shows in Notes and in the calendar with a checkbox. Events imported from Google Calendar or `.ics`
+  files are events too.
+- Dates in words understand "hasta las 12" / "antes de las 12" / "by 5pm".
+- **AI plans around your calendar**: it can read your events and create tasks to prepare for them
+  (with a checkbox, a deadline before the event and a link to it). New suggestion in the assistant:
+  "Look at my calendar and create tasks to prepare for it". Tasks the AI creates with a deadline now
+  get a checkbox.
+
+### Changed
+- **Month view**: items that last several days and all-day items are thin rounded lines (the
+  longest at the bottom, the ones crossing the selected day stand out; many lines get closer instead
+  of hiding). Timed items only show in the day panel. No more "+N".
+- **Calendar colours follow the theme**: shades of the theme colour (browns in Coffee) instead of
+  red, blue and green.
+- A task at a set time lasts one hour in the calendar.
+- **Google Calendar** only receives events: notes and tasks stay in the app (the ones sent before
+  are removed from Google). Events from Google come in as calendar events, not notes.
+- **Reminders**: the last reminder of a timed task now fires right at its deadline (due at 12:00 →
+  reminded at 12:00), besides the earlier ones.
+- **The title wave moves all the time** again, at a light 20 frames per second, pausing while the
+  app is in the background. The startup logo waits until the app
+  is ready, so its drawing animation is no longer skipped.
+
+### Fixed
+- Events that already ended (even earlier today) disappeared from the calendar, and past events were
+  sent to Completed and then to the trash. Events now stay in the calendar; finished tasks show
+  struck through.
+
+### Performance
+- Typing no longer rebuilds the whole editor on every key (the main cause of lag on the phone).
+- On the phone, the list hidden under an open note is no longer drawn at 50 % opacity every frame.
+- Sync no longer rebuilds the whole list or calendar when its status changes, and only rewrites the
+  stored data that actually changed (each write rewrote the whole preferences file).
+- Windows uses the Skia renderer instead of Impeller: about 35 % less CPU when opening and ~80 MB
+  less memory on the owner's laptop.
+- Much less work while idle: the title wave draws pre-built letters at 20 fps (it rebuilt and laid
+  out its text 60 times a second) and stops in the background, the calendar's current-time line
+  updates once a minute, and the check every 45 s only downloads notes that changed instead of all
+  of them (a full check still runs at start and every ~10 minutes).
+
 ## [4.1.1] — 2026-11-29
 
 ### Changed

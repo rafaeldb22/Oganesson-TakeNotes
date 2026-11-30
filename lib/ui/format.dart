@@ -205,3 +205,8 @@ const ordenGrupos = [
 List<String> get diasIniciales => _en
     ? const ['M', 'T', 'W', 'T', 'F', 'S', 'S']
     : const ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+
+/// Días de la semana abreviados (lunes primero) en el idioma actual.
+List<String> get diasCortos => _en
+    ? const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+    : const ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];

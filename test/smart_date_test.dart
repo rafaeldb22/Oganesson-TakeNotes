@@ -35,6 +35,11 @@ void main() {
     expect(p('Reunión 17:30')!.due, DateTime(2026, 12, 2, 17, 30));
     expect(p('Call at 5pm friday')!.due, DateTime(2026, 12, 4, 17));
     expect(p('Call at 11am')!.due, DateTime(2026, 12, 2, 11));
+    final h = p('Entregar práctica mañana hasta las 12')!;
+    expect(h.due, DateTime(2026, 12, 3, 12));
+    expect(h.title, 'Entregar práctica');
+    expect(p('Pagar antes de las 14:00 el viernes')!.due,
+        DateTime(2026, 12, 4, 14));
   });
 
   test('sin fecha no cambia nada', () {

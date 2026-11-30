@@ -22,9 +22,11 @@ List<String> _playing(WidgetTester tester) => [
     ];
 
 /// Estados de toda la pantalla (para ver si algo se ha vuelto a construir).
+/// También lo que está oculto: la lista se oculta bajo la nota abierta.
 Set<State> _states(WidgetTester tester) => {
-      for (final e
-          in find.byWidgetPredicate((w) => w is StatefulWidget).evaluate())
+      for (final e in find
+          .byWidgetPredicate((w) => w is StatefulWidget, skipOffstage: false)
+          .evaluate())
         if (e is StatefulElement) e.state
     };
 
