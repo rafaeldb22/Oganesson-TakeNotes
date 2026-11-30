@@ -437,12 +437,9 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                   onTap: () => _toggle('color'),
                   body: _open != 'color'
                       ? null
-                      : Align(
-                          alignment: Alignment.centerLeft,
-                          child: NoteColorPicker(
-                            value: _color,
-                            onChanged: (c) => setState(() => _color = c),
-                          ),
+                      : NoteColorPicker(
+                          value: _color,
+                          onChanged: (c) => setState(() => _color = c),
                         ),
                 ),
                 _OptionRow(

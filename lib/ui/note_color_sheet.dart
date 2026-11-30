@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
@@ -62,22 +64,39 @@ class NoteColorPicker extends StatelessWidget {
       ...themeNoteColors
     ];
     final current = value == null ? null : nearestThemeColor(value!);
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      children: [
-        for (var i = 0; i < options.length; i++)
-          _Swatch(
-            name: tr(options[i].$1),
-            color: options[i].$2,
-            selected: options[i].$2 == current,
-            onTap: () => onChanged(options[i].$2),
-          ).animate(delay: (15 * i).ms).fadeIn(duration: Anim.medium).scale(
-              begin: const Offset(0.7, 0.7),
-              curve: Curves.easeOutBack,
-              duration: Anim.slow),
-      ],
-    );
+    Widget swatch(int i, double size) => _Swatch(
+          name: tr(options[i].$1),
+          color: options[i].$2,
+          size: size,
+          selected: options[i].$2 == current,
+          onTap: () => onChanged(options[i].$2),
+        ).animate(delay: (15 * i).ms).fadeIn(duration: Anim.medium).scale(
+            begin: const Offset(0.7, 0.7),
+            curve: Curves.easeOutBack,
+            duration: Anim.slow);
+    // Todos en una fila si caben (encogiendo un poco los círculos); si no,
+    // dos filas con los mismos círculos, alineados en columnas.
+    return LayoutBuilder(builder: (context, c) {
+      const gap = 6.0, minSize = 34.0, maxSize = 44.0;
+      final n = options.length;
+      final one = (c.maxWidth - gap * (n - 1)) / n;
+      final perRow = one >= minSize ? n : (n / 2).ceil();
+      final size =
+          math.min(maxSize, (c.maxWidth - gap * (perRow - 1)) / perRow);
+      Widget row(int from) => Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = from; i < from + perRow; i++)
+                i < n ? swatch(i, size) : SizedBox(width: size),
+            ],
+          );
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        for (var from = 0; from < n; from += perRow) ...[
+          if (from > 0) const SizedBox(height: 12),
+          row(from),
+        ],
+      ]);
+    });
   }
 }
 
@@ -87,8 +106,10 @@ class _Swatch extends StatelessWidget {
     required this.color,
     required this.selected,
     required this.onTap,
+    this.size = 44,
   });
 
+  final double size;
   final String name;
   final int? color;
   final bool selected;
@@ -107,8 +128,8 @@ class _Swatch extends StatelessWidget {
           child: AnimatedContainer(
             duration: Anim.medium,
             curve: Anim.curve,
-            width: 44,
-            height: 44,
+            width: size,
+            height: size,
             padding: EdgeInsets.all(selected ? 3 : 0),
             decoration: BoxDecoration(
               shape: BoxShape.circle,

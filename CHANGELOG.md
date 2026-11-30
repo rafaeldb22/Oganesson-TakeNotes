@@ -2,6 +2,12 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.0.2] — 2026-11-30
+
+### Changed
+- **Note colours in order**: the nine shades go from darkest to lightest, all in one row on PC; on the
+  phone they form two even rows of five, lined up in columns.
+
 ## [5.0.1] — 2026-11-30
 
 ### Fixed

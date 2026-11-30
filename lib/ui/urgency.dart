@@ -81,16 +81,17 @@ List<(String, int)> _palette = const [];
 /// Los 9 tonos que se pueden poner a una nota temporal: todos salen del
 /// color del tema (en el océano, azules; en el café, marrones).
 /// (giro de tono, saturación relativa, luz) y su nombre.
+/// Ordenados de oscuro a claro (así se ven en el selector).
 const _shades = [
-  ('Base', 0.0, 1.0, 0.46),
-  ('Claro', 0.0, 0.9, 0.62),
-  ('Oscuro', 0.0, 1.0, 0.32),
-  ('Vivo', 6.0, 1.2, 0.54),
-  ('Intenso', -6.0, 1.1, 0.40),
-  ('Suave', 0.0, 0.45, 0.52),
   ('Profundo', -4.0, 0.9, 0.22),
-  ('Pálido', 4.0, 0.6, 0.74),
+  ('Oscuro', 0.0, 1.0, 0.32),
   ('Tostado', -10.0, 0.65, 0.36),
+  ('Intenso', -6.0, 1.1, 0.40),
+  ('Base', 0.0, 1.0, 0.46),
+  ('Suave', 0.0, 0.45, 0.52),
+  ('Vivo', 6.0, 1.2, 0.54),
+  ('Claro', 0.0, 0.9, 0.62),
+  ('Pálido', 4.0, 0.6, 0.74),
 ];
 
 /// Tono [i] de [accent]; en oscuro un poco más claro para que se vea.
