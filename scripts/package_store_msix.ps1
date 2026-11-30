@@ -1,13 +1,38 @@
+# Builds the Microsoft Store package. The Store only treats it as an UPDATE of the existing
+# "Oganesson TakeNotes" app when Identity Name and Publisher match Partner Center
+# (Product management > Product identity). Pass them once; they are saved in
+# installer/store-identity.json and reused, and a different identity is refused.
 param(
-    [Parameter(Mandatory)][string]$IdentityName,
-    [Parameter(Mandatory)][string]$Publisher,
-    [Parameter(Mandatory)][string]$PublisherDisplayName,
+    [string]$IdentityName,
+    [string]$Publisher,
+    [string]$PublisherDisplayName,
     [string]$DisplayName = 'Oganesson TakeNotes',
     [switch]$NoPub
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
+
+$identityFile = Join-Path $root 'installer\store-identity.json'
+$saved = if (Test-Path $identityFile) { Get-Content $identityFile -Raw | ConvertFrom-Json } else { $null }
+foreach ($key in 'IdentityName', 'Publisher', 'PublisherDisplayName') {
+    $given = Get-Variable $key -ValueOnly
+    $known = if ($saved) { $saved.$key } else { $null }
+    if ($given -and $known -and $given -ne $known) {
+        throw "$key '$given' differs from the Store app's '$known' ($identityFile). The Store would create a new app instead of updating it."
+    }
+    if (!$given) { Set-Variable $key $known }
+    if (!(Get-Variable $key -ValueOnly)) {
+        throw "Missing -$key (Partner Center > Product identity). It is saved after the first run."
+    }
+}
+if (!$saved) {
+    [ordered]@{
+        IdentityName = $IdentityName
+        Publisher = $Publisher
+        PublisherDisplayName = $PublisherDisplayName
+    } | ConvertTo-Json | Set-Content -LiteralPath $identityFile -Encoding utf8
+}
 $sdkBin = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
 $makeAppx = Get-ChildItem "$sdkBin\*\x64\makeappx.exe" |
     Sort-Object { [version]$_.Directory.Parent.Name } -Descending |

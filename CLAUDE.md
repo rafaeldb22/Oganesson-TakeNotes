@@ -186,7 +186,11 @@ that it still arrives. On Windows, check toasts are enabled first:
   fields.
 - `lib/data/updater.dart` — checks GitHub Releases (`AppConfig.githubRepo`) and installs the
   update (Windows: silent Inno Setup install that reopens the app; Android: APK + system
-  installer). Needs the repository to be public.
+  installer). Needs the repository to be public. Off in Microsoft Store installs (`STORE_BUILD` or
+  an exe under `WindowsApps`): the Store updates them, and the GitHub installer would add a second app.
+- Microsoft Store: `scripts/package_store_msix.ps1` builds the MSIX; its identity is saved in
+  `installer/store-identity.json` and must never change (a new identity = a new Store app). Store and
+  installer both use the name "Oganesson TakeNotes".
 - `lib/ui/` — `notes_home.dart` (list/editor, filters, cached panels), `note_editor.dart`
   + `editor_toolbar.dart` (flutter_quill with a custom toolbar), `calendar_view.dart`
   (current month ±3), `schedule_sheet.dart` (mini calendar + time wheel), `urgency.dart`

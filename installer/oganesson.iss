@@ -21,7 +21,7 @@ OutputDir=..\dist
 OutputBaseFilename=Oganesson-Setup
 SetupIconFile=..\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\Oganesson.exe
-UninstallDisplayName=Oganesson
+UninstallDisplayName=Oganesson TakeNotes
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -49,12 +49,13 @@ Root: HKA; Subkey: "Software\Classes\.markdown\OpenWithProgids"; ValueType: stri
 Root: HKA; Subkey: "Software\Classes\Applications\Oganesson.exe\SupportedTypes"; ValueType: string; ValueName: ".md"; ValueData: ""; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\Applications\Oganesson.exe\SupportedTypes"; ValueType: string; ValueName: ".markdown"; ValueData: ""
 
-; "Notas" in the shortcut name so Windows search finds the app when typing it.
+; Same name as the Microsoft Store app; older versions used "Oganesson" / "Oganesson Notas".
 [InstallDelete]
 Type: files; Name: "{autoprograms}\Oganesson.lnk"
+Type: files; Name: "{autoprograms}\Oganesson Notas.lnk"
 
 [Icons]
-Name: "{autoprograms}\Oganesson Notas"; Filename: "{app}\Oganesson.exe"; Comment: "Notas, tareas y calendario"
+Name: "{autoprograms}\Oganesson TakeNotes"; Filename: "{app}\Oganesson.exe"; Comment: "Notas, tareas y calendario"
 Name: "{autodesktop}\Oganesson"; Filename: "{app}\Oganesson.exe"; Tasks: desktopicon
 
 [Run]

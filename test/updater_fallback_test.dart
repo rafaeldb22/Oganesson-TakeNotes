@@ -19,4 +19,15 @@ void main() {
         isNull);
     expect(releaseFromRedirect(null, 'u/app', 'a'), isNull);
   });
+
+  test('la versión de la Microsoft Store no se actualiza desde GitHub', () {
+    expect(
+        Updater.isStorePath(
+            r'C:\Program Files\WindowsApps\Rafa.Oganesson_5.0.0.0_x64__abc\Oganesson.exe'),
+        isTrue);
+    expect(
+        Updater.isStorePath(
+            r'C:\Users\rafa\AppData\Local\Programs\Oganesson\Oganesson.exe'),
+        isFalse);
+  });
 }

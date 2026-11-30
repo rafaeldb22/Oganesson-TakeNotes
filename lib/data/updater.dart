@@ -42,7 +42,15 @@ class Updater {
   bool get supported =>
       !const bool.fromEnvironment('STORE_BUILD') &&
       !kIsWeb &&
-      (Platform.isWindows || Platform.isAndroid);
+      (Platform.isAndroid || (Platform.isWindows && !fromStore));
+
+  /// Instalada desde la Microsoft Store (paquete MSIX en WindowsApps): la
+  /// Store la actualiza; el instalador de GitHub crearía una app aparte.
+  static bool get fromStore => isStorePath(Platform.resolvedExecutable);
+
+  @visibleForTesting
+  static bool isStorePath(String exe) =>
+      exe.toLowerCase().contains(r'\windowsapps');
 
   String get _assetName =>
       Platform.isWindows ? 'Oganesson-Setup.exe' : 'Oganesson.apk';

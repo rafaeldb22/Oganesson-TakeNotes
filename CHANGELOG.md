@@ -2,6 +2,16 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.0.1] — 2026-11-30
+
+### Fixed
+- **Microsoft Store version**: it no longer downloads the GitHub installer to update itself (which
+  installed a second app called "Oganesson Notas"); the Store keeps it up to date.
+- The Windows installer's Start menu entry is now called **Oganesson TakeNotes**, like the Store app,
+  and the old "Oganesson Notas" shortcut is removed when updating.
+- The Store packaging script remembers the app's Store identity and refuses a different one, so a
+  new package always updates the existing Store app instead of creating another.
+
 ## [5.0.0] — 2026-11-30
 
 Oganesson 5 brings together everything from the 4.2 series: the Year / Month / Week calendar with
