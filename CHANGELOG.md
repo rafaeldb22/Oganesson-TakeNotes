@@ -2,6 +2,19 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.1.1] — 2026-12-01
+
+### Fixed
+- **Start and end time on one day**: a timed note or event on a single day now has both a start and
+  an end time. With *Time* on, two buttons (**Starts** / **Ends**) choose which one the wheel and the
+  quick times change. An event created by tapping 12:00 in the calendar opens as 12:00 – 13:00 and
+  both can be changed; before, it opened as "Several days" and saving from "One day" moved the start
+  to midnight.
+- **The AI colours subjects properly**: a new `color_subjects` function takes every subject in one
+  call and the app gives each one a different, well-separated theme shade (it finds them without
+  accents or capitals, e.g. "calculo" → "Cálculo I - Teoría"). One confirmation and one Undo for all.
+  Before, it picked generic colours like "blue" or "green" that often landed on the same shade.
+
 ## [5.1.0] — 2026-12-01
 
 ### Added

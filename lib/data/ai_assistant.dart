@@ -2085,7 +2085,8 @@ class AiTools {
           'tema, de oscuro a claro: profundo, oscuro, tostado, intenso, base, '
           'suave, vivo, claro, pálido. Para distinguir asignaturas usa un '
           'tono distinto para cada una. Úsala cuando el usuario pida pintar, '
-          'colorear o marcar algo con un color.',
+          'colorear o marcar algo con un color. Para dar colores a VARIAS '
+          'asignaturas o grupos a la vez usa color_subjects.',
       'parameters': _obj({
         'id': _s('Id de la nota o del evento.'),
         'color': _s(
@@ -2099,6 +2100,32 @@ class AiTools {
       }, [
         'id',
         'color'
+      ]),
+    },
+    {
+      'name': 'color_subjects',
+      'description': 'Pone un color DISTINTO a cada asignatura o grupo de '
+          'eventos del calendario (todas las clases cuyo título contiene ese '
+          'nombre). Úsala siempre que pidan colores para varias asignaturas '
+          'o tipos de evento: pasa todos los nombres en UNA sola llamada y la '
+          'app elige tonos del tema diferentes y bien separados. No hace '
+          'falta buscar los eventos antes.',
+      'parameters': _obj({
+        'subjects': {
+          'type': 'array',
+          'description': 'Nombres de las asignaturas tal como salen en los '
+              'eventos (p. ej. "Cálculo", "Álgebra", "IC").',
+          'items': {'type': 'string'},
+        },
+        'colors': {
+          'type': 'array',
+          'description': 'Opcional, en el mismo orden: un tono del tema por '
+              'asignatura (profundo, oscuro, tostado, intenso, base, suave, '
+              'vivo, claro, pálido). Si falta o se repite, la app elige otro.',
+          'items': {'type': 'string'},
+        },
+      }, [
+        'subjects'
       ]),
     },
     {
@@ -2833,6 +2860,90 @@ class AiTools {
         repo.setColorAll(n.id, color);
         return {'ok': true, 'changed': targets.length};
 
+      case 'color_subjects':
+        final names = [
+          for (final x in (a['subjects'] as List?) ?? const [])
+            if ('$x'.trim().isNotEmpty) '$x'.trim()
+        ];
+        if (names.isEmpty) return {'error': 'Faltan las asignaturas.'};
+        final wanted = [
+          for (final x in (a['colors'] as List?) ?? const [])
+            '$x'.toLowerCase().trim()
+        ];
+        final shades = themeNoteColors;
+        final groups = <String, List<Note>>{};
+        final missing = <String>[];
+        for (final name in names) {
+          final key = _fold(name);
+          final found = [
+            for (final n in repo.calendarItems)
+              if (!n.vault &&
+                  !n.deleted &&
+                  !repo.isForeign(n) &&
+                  _fold(n.title).contains(key))
+                n
+          ];
+          found.isEmpty ? missing.add(name) : groups[name] = found;
+        }
+        if (groups.isEmpty) {
+          return {
+            'error': 'No hay eventos con esos nombres.',
+            'not_found': missing
+          };
+        }
+        final picks = pickDistinctShades(
+            groups.length,
+            [
+              for (final name in groups.keys)
+                shades.indexWhere((c) =>
+                    c.$1.toLowerCase() ==
+                    (names.indexOf(name) < wanted.length
+                        ? wanted[names.indexOf(name)]
+                        : '')),
+            ],
+            shades.length);
+        final total = groups.values.fold<int>(0, (s, l) => s + l.length);
+        if (!await _ask(trf(
+            'La IA quiere poner un color distinto a {0} asignaturas ({1} eventos). ¿Cambiarlos?',
+            [groups.length, total]))) {
+          return _denied;
+        }
+        final all = [for (final l in groups.values) ...l];
+        final snaps = [for (final n in all) _snapshot(n)];
+        final result = <Map<String, Object>>[];
+        for (final (i, e) in groups.entries.indexed) {
+          final shade = shades[picks[i]];
+          for (final n in e.value) {
+            repo.setColor(n.id, shade.$2);
+          }
+          result.add({
+            'subject': e.key,
+            'color': shade.$1.toLowerCase(),
+            'events': e.value.length
+          });
+        }
+        actions.add(AiAction(
+          icon: 'palette',
+          label: trf('Colores de {0} asignaturas: {1}', [
+            groups.length,
+            [
+              for (final (i, name) in groups.keys.indexed)
+                '$name (${tr(shades[picks[i]].$1).toLowerCase()})'
+            ].join(', ')
+          ]),
+          noteId: all.first.id,
+          undo: () {
+            for (final s in snaps) {
+              repo.restoreState(s);
+            }
+          },
+        ));
+        return {
+          'ok': true,
+          'subjects': result,
+          if (missing.isNotEmpty) 'not_found': missing
+        };
+
       case 'link_notes':
         final n = _note(a['id']);
         if (n == null) return {'error': 'No existe esa nota.'};
@@ -3155,7 +3266,7 @@ Cómo trabajar:
 - Si una búsqueda no da nada, prueba con sinónimos o palabras más generales antes de decir que no está.
 - Cada mensaje del usuario lleva al final un bloque <contexto> con la fecha y hora actuales, sus carpetas y su próxima agenda. Úsalo para entender "hoy", "mañana", "el viernes"… y para contestar sin llamar a funciones si ya basta. Las fechas que envíes van en ISO 8601 en hora local, sin zona; una fecha límite sin hora significa todo el día.
 - Una tarea es una nota con fecha límite ("due"); "start" es el inicio de su periodo.
-- Eventos del calendario: los importados de un .ics salen en list_calendar con kind=event, no en list_notes. Puedes leerlos y también cambiarlos, completarlos, moverlos de fecha, cambiarles el color (set_color: pinta a la vez todos los eventos con el mismo título, p. ej. todas las clases de una asignatura) o borrarlos con las mismas funciones que una nota. Nunca digas que son de solo lectura ni que su color no se puede cambiar. Para encontrarlos por nombre usa list_calendar con query; si piden borrar o cambiar varios, haz todas las llamadas en la misma respuesta.
+- Eventos del calendario: los importados de un .ics salen en list_calendar con kind=event, no en list_notes. Puedes leerlos y también cambiarlos, completarlos, moverlos de fecha, cambiarles el color (set_color: pinta a la vez todos los eventos con el mismo título, p. ej. todas las clases de una asignatura) o borrarlos con las mismas funciones que una nota. Nunca digas que son de solo lectura ni que su color no se puede cambiar. Si piden colores para varias asignaturas o tipos de evento, usa color_subjects con todos los nombres en una sola llamada (la app elige tonos distintos); no uses set_color uno a uno. Para encontrarlos por nombre usa list_calendar con query; si piden borrar o cambiar varios, haz todas las llamadas en la misma respuesta.
 - Para preparar lo que hay en el calendario (exámenes, entregas, viajes, reuniones…): mira list_calendar, lee los eventos que importen con read_note y crea tareas con create_note, con "due" antes del evento y related = id del evento. Reparte el trabajo en varios días si hace falta y no dupliques tareas que ya existan (míralo con list_tasks).
 - Para planificar o decir qué hacer primero, mira list_calendar y ordena por lo que vence antes, teniendo en cuenta los eventos y los choques de horario.
 - Si la petición es clara, hazla sin preguntar. Si es ambigua de verdad (varias notas encajan, falta la fecha…), haz una sola pregunta concreta antes de cambiar nada.
@@ -3628,4 +3739,39 @@ $m
         'set_dates' => tr('Poniendo fechas…'),
         _ => tr('Haciendo cambios…'),
       };
+}
+
+/// Índices de [count] tonos distintos de [total], lo más separados posible.
+/// [wanted] trae el tono pedido para cada uno (-1 = ninguno): se respeta si
+/// no está ya cogido; los demás se reparten por la gama (oscuro → claro).
+List<int> pickDistinctShades(int count, List<int> wanted, int total) {
+  final used = <int>{};
+  final out = List<int>.filled(count, -1);
+  for (var i = 0; i < count; i++) {
+    final w = i < wanted.length ? wanted[i] : -1;
+    if (w >= 0 && w < total && used.add(w)) out[i] = w;
+  }
+  // Repartidos por la gama: con 5 de 9 → 0, 2, 4, 6, 8.
+  final spread = [
+    for (var k = 0; k < count; k++)
+      count == 1 ? total ~/ 2 : (k * (total - 1) / (count - 1)).round()
+  ];
+  for (var i = 0; i < count; i++) {
+    if (out[i] >= 0) continue;
+    // El hueco del reparto que le toca; si está cogido, el libre más cercano.
+    final ideal = spread[i].clamp(0, total - 1);
+    var best = -1;
+    for (var d = 0; d < total && best < 0; d++) {
+      for (final c in [ideal - d, ideal + d]) {
+        if (c >= 0 && c < total && !used.contains(c)) {
+          best = c;
+          break;
+        }
+      }
+    }
+    // Más asignaturas que tonos: se repite el menos usado.
+    out[i] = best >= 0 ? best : i % total;
+    used.add(out[i]);
+  }
+  return out;
 }

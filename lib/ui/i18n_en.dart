@@ -1511,4 +1511,9 @@ const enStrings = <String, String>{
   '{0} colores': '{0} colours',
   '{0} adjunto': '{0} attachment',
   '{0} adjuntos': '{0} attachments',
+  'Sin hora': 'No time',
+  'La IA quiere poner un color distinto a {0} asignaturas ({1} eventos). ¿Cambiarlos?':
+      'The AI wants to give {0} subjects a different colour ({1} events). Change them?',
+  'Colores de {0} asignaturas: {1}':
+      'Colours of {0} subjects: {1}',
 };

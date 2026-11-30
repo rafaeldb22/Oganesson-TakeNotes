@@ -88,8 +88,12 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
     unawaited(Reminders.instance.loadPrefs().then((_) {
       if (mounted) setState(() {});
     }));
-    // Nota nueva en el calendario: lo normal es un solo día.
-    _oneDay = n == null || n.dueAt == null || n.isSingleDay;
+    // Nota nueva en el calendario: lo normal es un solo día. Un evento de
+    // 12:00 a 13:00 también es de un día (con hora de inicio).
+    _oneDay = n == null ||
+        n.dueAt == null ||
+        n.isSingleDay ||
+        _d(n.periodStart.toLocal()) == _d(n.dueAt!.toLocal());
     // Sin hora clave salvo que la nota ya tenga una hora exacta.
     _allDay = n?.dueAt == null || n!.isAllDay;
     final now = DateTime.now();
@@ -105,23 +109,48 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
       if (_end.isBefore(_start)) _end = _start.add(const Duration(hours: 1));
     }
     // Redondear puede pasar la hora al día siguiente.
-    if (_oneDay) _start = _d(_end);
+    if (_oneDay) _start = _sameDayStart(_start);
     _month = DateTime(_end.year, _end.month);
   }
 
   DateTime get _current => _editing == _Edge.start ? _start : _end;
 
+  /// En un solo día: el inicio en el día del fin, con su hora si la tiene y
+  /// es anterior al fin; si no, el principio del día (sin hora de inicio).
+  DateTime _sameDayStart(DateTime start) {
+    final s =
+        DateTime(_end.year, _end.month, _end.day, start.hour, start.minute);
+    return _allDay || !s.isBefore(_end) ? _d(_end) : s;
+  }
+
+  /// ¿Tiene hora de inicio? (en un día, empezar a las 0:00 es no tenerla).
+  bool get _hasStartTime => _start != _d(_start);
+
   void _setCurrent(DateTime v) {
     setState(() {
       if (_editing == _Edge.start) {
         _start = v;
-        if (_end.isBefore(_start)) {
+        if (_oneDay && !_allDay && !_start.isBefore(_end)) {
+          final later = _start.add(const Duration(hours: 1));
+          _end = _d(later) == _d(_start)
+              ? later
+              : DateTime(_start.year, _start.month, _start.day, 23, 55);
+          if (!_start.isBefore(_end)) _start = _d(_end);
+        } else if (_end.isBefore(_start)) {
           _end = _allDay ? _start : _start.add(const Duration(hours: 1));
         }
       } else {
         _end = v;
         if (_oneDay) {
-          _start = _d(_end);
+          // El inicio va con el fin; si el fin queda antes, el inicio pasa a
+          // una hora antes (sin salirse del día).
+          final keep = _sameDayStart(_start);
+          if (_hasStartTime && keep == _d(_end) && _end != _d(_end)) {
+            final back = _end.subtract(const Duration(hours: 1));
+            _start = back.isBefore(_d(_end)) ? _d(_end) : back;
+          } else {
+            _start = keep;
+          }
         } else if (_end.isBefore(_start)) {
           _start = _end;
         }
@@ -134,7 +163,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
       _oneDay = on;
       if (on) {
         _editing = _Edge.end;
-        _start = _d(_end);
+        _start = _sameDayStart(_start);
         _month = DateTime(_end.year, _end.month);
       } else {
         final now = _allDay ? _d(DateTime.now()) : _round5(DateTime.now());
@@ -162,8 +191,9 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
     String day(DateTime x) => fechaDia(x);
     String hm(DateTime x) => '${x.hour}:${x.minute.toString().padLeft(2, '0')}';
     if (_oneDay) {
-      return _allDay
-          ? trf('{0}, todo el día', [day(_end)])
+      if (_allDay) return trf('{0}, todo el día', [day(_end)]);
+      return _hasStartTime
+          ? '${day(_end)}, ${hm(_start)} – ${hm(_end)}'
           : trf('{0} a las {1}', [day(_end), hm(_end)]);
     }
     final days = _d(_end).difference(_d(_start)).inDays + 1;
@@ -174,6 +204,15 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
   DateTime get _savedEnd => _allDay ? Note.dayEnd(_end) : _end;
 
   void _pickDay(DateTime day) {
+    if (_oneDay) {
+      // Un día: el inicio y el fin se mueven juntos, con sus horas.
+      setState(() {
+        _end = DateTime(day.year, day.month, day.day, _end.hour, _end.minute);
+        _start =
+            DateTime(day.year, day.month, day.day, _start.hour, _start.minute);
+      });
+      return;
+    }
     final c = _current;
     _setCurrent(DateTime(day.year, day.month, day.day, c.hour, c.minute));
     // Tras elegir el inicio, pasamos directamente a elegir el fin.
@@ -345,13 +384,49 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                   title: tr('Hora'),
                   value: _allDay
                       ? tr('Todo el día')
-                      : (_oneDay ? hm(_end) : '${hm(_start)} – ${hm(_end)}'),
+                      : (_oneDay && !_hasStartTime
+                          ? hm(_end)
+                          : '${hm(_start)} – ${hm(_end)}'),
                   trailing:
                       Switch(value: !_allDay, onChanged: (v) => _setAllDay(!v)),
                   onTap: () => _setAllDay(!_allDay),
                   body: _allDay
                       ? null
                       : Column(children: [
+                          // Un día con hora: se elige qué se ajusta, el
+                          // inicio o el fin (cada uno con su hora).
+                          if (_oneDay) ...[
+                            Row(children: [
+                              for (final (edge, label, icon) in [
+                                (
+                                  _Edge.start,
+                                  tr('Empieza'),
+                                  Icons.play_arrow_rounded
+                                ),
+                                (_Edge.end, tr('Termina'), Icons.flag_rounded),
+                              ])
+                                Expanded(
+                                  child: Padding(
+                                    padding: EdgeInsets.only(
+                                        right: edge == _Edge.start ? 8 : 0),
+                                    child: _TimeChip(
+                                      label: label,
+                                      icon: icon,
+                                      time:
+                                          edge == _Edge.start && !_hasStartTime
+                                              ? tr('Sin hora')
+                                              : hm(edge == _Edge.start
+                                                  ? _start
+                                                  : _end),
+                                      active: _editing == edge,
+                                      onTap: () =>
+                                          setState(() => _editing = edge),
+                                    ),
+                                  ),
+                                ),
+                            ]),
+                            const SizedBox(height: 10),
+                          ],
                           _QuickTimes(
                             value: _current,
                             onPick: (h) {
@@ -784,6 +859,65 @@ class _QuickTimes extends StatelessWidget {
           ),
         ),
     ]);
+  }
+}
+
+/// "Empieza 12:00" / "Termina 13:00": cuál de las dos horas se ajusta.
+class _TimeChip extends StatelessWidget {
+  const _TimeChip({
+    required this.label,
+    required this.icon,
+    required this.time,
+    required this.active,
+    required this.onTap,
+  });
+  final String label, time;
+  final IconData icon;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Bouncy(
+      pressedScale: 0.96,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: Anim.medium,
+          curve: Anim.curve,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: active ? p.accent : p.card,
+            borderRadius: BorderRadius.circular(14),
+            border:
+                Border.all(color: active ? p.accent : p.separator, width: 1.2),
+          ),
+          child: Row(children: [
+            Icon(icon, size: 16, color: active ? p.onAccent : p.accent),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: active ? p.onAccent : p.secondary)),
+            ),
+            AnimatedSwitcher(
+              duration: Anim.fast,
+              child: Text(time,
+                  key: ValueKey(time),
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: active ? p.onAccent : null)),
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 }
 

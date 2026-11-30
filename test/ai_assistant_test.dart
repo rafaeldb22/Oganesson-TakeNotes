@@ -7,9 +7,11 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notas/data/ai_assistant.dart';
 import 'package:notas/data/notes_repository.dart';
+import 'package:notas/models/note.dart';
 import 'package:notas/ui/assistant_panel.dart';
 import 'package:notas/ui/i18n.dart';
 import 'package:notas/ui/theme.dart';
+import 'package:notas/ui/urgency.dart' show themeNoteColors;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -692,6 +694,55 @@ void main() {
         files: [('lista.txt', Uint8List.fromList(utf8.encode('Leche y pan')))]);
     expect(s.messages.first.text, contains('📎 lista.txt'));
     expect(jsonEncode(api.sent.single), contains('Leche y pan'));
+    repo.dispose();
+  });
+
+  test('tonos distintos y separados para varias asignaturas', () {
+    expect(pickDistinctShades(5, const [], 9), [0, 2, 4, 6, 8]);
+    // Lo pedido se respeta; un tono repetido se cambia por otro libre.
+    final p = pickDistinctShades(3, const [4, 4, -1], 9);
+    expect(p.first, 4);
+    expect(p.toSet().length, 3);
+    expect(pickDistinctShades(9, const [], 9).toSet().length, 9);
+  });
+
+  test('color_subjects: cada asignatura de un color, con un Deshacer', () async {
+    final repo = _repo();
+    final due = DateTime.now().toUtc().add(const Duration(days: 1));
+    final subjects = ['Cálculo', 'Álgebra', 'Programación', 'IC', 'FADE'];
+    for (final s in subjects) {
+      for (var k = 0; k < 3; k++) {
+        final n =
+            repo.createNote(dueAt: due, links: const [Note.eventToken]);
+        repo.updateContent(n.id, k == 0 ? s : '$s - clase $k');
+      }
+    }
+    final before = {for (final n in repo.calendarItems) n.id: n.color};
+    final tools = AiTools(repo, confirm: (_) async => true);
+    // Sin acentos y en minúsculas también los encuentra.
+    final out = await tools.run('color_subjects', {
+      'subjects': ['calculo', 'algebra', 'programacion', 'IC', 'fade']
+    });
+    expect(out['ok'], isTrue);
+    Set<int?> colorsOf(String s) => {
+          for (final n in repo.calendarItems)
+            if (n.title.startsWith(s)) n.color
+        };
+    final per = [for (final s in subjects) colorsOf(s)];
+    // Todas las clases de una asignatura con el mismo color, y cada
+    // asignatura con uno distinto, de los tonos del tema.
+    for (final c in per) {
+      expect(c.length, 1);
+    }
+    final all = {for (final c in per) c.single};
+    expect(all.length, 5);
+    expect(all.every((c) => themeNoteColors.any((t) => t.$2 == c)), isTrue);
+
+    expect(tools.actions, hasLength(1));
+    tools.actions.single.undo!();
+    for (final n in repo.calendarItems) {
+      expect(n.color, before[n.id]);
+    }
     repo.dispose();
   });
 }
