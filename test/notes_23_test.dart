@@ -319,4 +319,34 @@ void main() {
     expect(repo.setColorAll(note.id, null), 1);
     repo.dispose();
   });
+
+  test('el caché local guarda solo lo cambiado y lo recupera entero', () async {
+    SharedPreferences.setMockInitialValues({});
+    Future<NotesRepository> open() async {
+      final r = _repo();
+      await r.start();
+      return r;
+    }
+
+    final a = await open();
+    final ids = <String>[];
+    for (final t in ['Uno', 'Dos', 'Tres']) {
+      final n = a.createNote();
+      a.updateContent(n.id, t);
+      ids.add(n.id);
+    }
+    a.dispose(); // guarda
+
+    final b = await open();
+    expect(ids.map((id) => b.byId(id)?.title), ['Uno', 'Dos', 'Tres']);
+    b.updateContent(ids[1], 'Dos cambiada');
+    b.delete(ids[2]);
+    b.dispose();
+
+    final c = await open();
+    expect(c.byId(ids[0])?.title, 'Uno');
+    expect(c.byId(ids[1])?.title, 'Dos cambiada');
+    expect(c.byId(ids[2])?.deleted ?? true, isTrue);
+    c.dispose();
+  });
 }

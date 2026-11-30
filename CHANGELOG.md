@@ -2,6 +2,24 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.2.0] — 2026-12-01
+
+### Added
+- **A startup animation for each theme**: the logo is drawn in the colours of the theme you had,
+  with its own effect: ripples in Ocean, Glacier and Nordic; a rising sun in Sunset, Honey, Ruby
+  and Cherry; falling leaves in Forest and Matcha; twinkling stars in Galaxy, Aurora and Midnight;
+  a flickering neon tube in Neon; rising steam in Coffee. Classic keeps the gold on navy.
+
+### Fixed
+- **Writing with a pen on the whiteboard**: holding the pen still for a moment (a dot, an accent, a
+  pause between letters) was taken as a long press: it cut the stroke, vibrated and opened the menu.
+  The long press now only works with the lasso (or with a resting finger when using a pen).
+- **Moving notes between notes and folders was slow**: since 5.1.0 each row replayed its entrance
+  animation whenever it was rebuilt (after moving it, or when scrolling back to it). Rows now only
+  animate when the list first appears or when they are new.
+- **Lighter saving on the phone**: the local copy no longer converts every note to text on each
+  change, only the notes that changed (whiteboards and rich text made this slow).
+
 ## [5.1.1] — 2026-12-01
 
 ### Fixed

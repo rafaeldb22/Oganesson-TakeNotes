@@ -1554,11 +1554,20 @@ class NotesRepository extends ChangeNotifier {
             .map((n) => Object.hash(n.id, n.updatedAt, n.deleted))));
     if (sig != _savedSig) {
       _savedSig = sig;
-      final list = _notes.values
-          .where((n) => !_fresh.contains(n.id))
-          .map((n) => n.toRow())
-          .toList();
-      prefs.setString(_cacheKey, jsonEncode(list));
+      // Cada nota se convierte a JSON solo si cambió (con pizarras y texto
+      // con formato, convertirlas todas a cada cambio paraba la app).
+      final parts = <String>[];
+      for (final n in _notes.values) {
+        if (_fresh.contains(n.id)) continue;
+        var c = _rowJson[n.id];
+        if (c == null || c.$1 != n.updatedAt || c.$2 != n.deleted) {
+          c = (n.updatedAt, n.deleted, jsonEncode(n.toRow()));
+          _rowJson[n.id] = c;
+        }
+        parts.add(c.$3);
+      }
+      _rowJson.removeWhere((id, _) => !_notes.containsKey(id));
+      prefs.setString(_cacheKey, '[${parts.join(',')}]');
     }
     // Cada escritura reescribe el archivo de preferencias entero (cientos de
     // KB en Windows y Android): solo lo que cambió.
@@ -1584,6 +1593,9 @@ class NotesRepository extends ChangeNotifier {
   }
 
   final _written = <String, String>{};
+
+  /// JSON ya convertido de cada nota, con la versión de la que sale.
+  final _rowJson = <String, (DateTime, bool, String)>{};
 
   void _schedulePersist() {
     _saveDebounce?.cancel();

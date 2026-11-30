@@ -726,7 +726,11 @@ class _WhiteboardState extends State<Whiteboard>
     if (_drawing != null) return;
     _drawing = e.pointer;
     _downAt = e.localPosition;
-    if (e.kind != PointerDeviceKind.mouse) _armHold(e);
+    // La pulsación larga (menú) solo con el lazo: dibujando, el lápiz se
+    // queda quieto a menudo (un punto, una tilde) y cortaba el trazo.
+    if (e.kind != PointerDeviceKind.mouse && _c.tool == BoardTool.lasso) {
+      _armHold(e);
+    }
     if (widget.readOnly) {
       _panning = true;
       _drawing = null;

@@ -119,8 +119,12 @@ class _NotesHomeState extends State<NotesHome> {
   /// Qué filas hacen su animación de entrada (se decide una vez por nota):
   /// todas al mostrar la lista y, después, solo las que aparecen nuevas
   /// (una nota recién creada, una que vuelve con Deshacer…). Las que ya
-  /// estaban no se vuelven a animar nunca.
-  final Map<String, bool> _rowIntro = {};
+  /// estaban no se vuelven a animar nunca. Guarda cuándo se decidió: la
+  /// lista solo construye las filas visibles y las rehace al moverlas o al
+  /// volver a verlas, así que pasado ese momento salen ya colocadas (antes
+  /// repetían la entrada y mover notas parecía lento).
+  final Map<String, DateTime> _rowIntro = {};
+  static final _never = DateTime(0);
 
   /// Notas que había en la lista en la última construcción.
   final Set<String> _knownIds = {};
@@ -2244,8 +2248,12 @@ class _NotesHomeState extends State<NotesHome> {
         )
             .animate(
                 delay: entering ? (min(order, 10) * 40).ms : Duration.zero,
-                value: _rowIntro.putIfAbsent(
-                        n.id, () => entering || !_prevKnownIds.contains(n.id))
+                value: DateTime.now().difference(_rowIntro.putIfAbsent(
+                            n.id,
+                            () => entering || !_prevKnownIds.contains(n.id)
+                                ? DateTime.now()
+                                : _never)) <
+                        const Duration(milliseconds: 1200)
                     ? null
                     : 1)
             .fadeIn(duration: Anim.medium)

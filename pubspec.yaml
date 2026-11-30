@@ -1,7 +1,7 @@
 name: notas
 description: Oganesson TakeNotes — synced notes for Android and Windows (Flutter + Supabase).
 publish_to: 'none'
-version: 5.1.1+82
+version: 5.2.0+83
 
 environment:
   sdk: '>=3.4.0 <4.0.0'
