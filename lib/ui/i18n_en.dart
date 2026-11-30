@@ -1481,4 +1481,9 @@ const enStrings = <String, String>{
   '{0} deshechos': '{0} undone',
   'Toca para ver todo lo que ha hecho': 'Tap to see everything it did',
   'Deshacer todo': 'Undo all',
+  'También cambia los otros {0} eventos «{1}».':
+      'Also changes the other {0} “{1}” events.',
+  'La IA quiere cambiar el color de los {0} eventos «{1}». ¿Cambiarlo?':
+      'The AI wants to change the colour of the {0} “{1}” events. Change it?',
+  'Color de los {0} eventos «{1}»: {2}': 'Colour of the {0} “{1}” events: {2}',
 };

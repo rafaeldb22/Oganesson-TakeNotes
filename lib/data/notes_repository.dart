@@ -349,11 +349,7 @@ class NotesRepository extends ChangeNotifier {
   /// Calendar.
   List<Note> get calendarItems => _notes.values
       .where((n) =>
-          !n.deleted &&
-          !n.vault &&
-          !n.archived &&
-          n.isTemporal &&
-          !n.isEmpty)
+          !n.deleted && !n.vault && !n.archived && n.isTemporal && !n.isEmpty)
       .toList()
     ..sort((a, b) => a.dueAt!.compareTo(b.dueAt!));
 
@@ -867,6 +863,34 @@ class NotesRepository extends ChangeNotifier {
   }
 
   void setColor(String id, int? color) => _edit(id, (n) => n.color = color);
+
+  /// Los otros eventos del calendario con el mismo título que [id] (las
+  /// clases de una asignatura importadas de un `.ics`). Vacío si no es evento.
+  List<Note> sameEvents(String id) {
+    final n = byId(id);
+    if (n == null || !n.isCalendarEvent) return const [];
+    final key = n.title.trim().toLowerCase();
+    return [
+      for (final o in _notes.values)
+        if (o.id != id &&
+            !o.deleted &&
+            !o.vault &&
+            o.isCalendarEvent &&
+            o.title.trim().toLowerCase() == key)
+          o,
+    ];
+  }
+
+  /// Color de una nota; en un evento, también el de todos los de su mismo
+  /// título, así una asignatura entera cambia de una vez. Devuelve cuántos.
+  int setColorAll(String id, int? color) {
+    final others = sameEvents(id);
+    setColor(id, color);
+    for (final o in others) {
+      setColor(o.id, color);
+    }
+    return others.length + 1;
+  }
 
   /// Mete o saca una nota del Vault.
   void setVault(String id, bool vault) => _edit(id, (n) => n.vault = vault);

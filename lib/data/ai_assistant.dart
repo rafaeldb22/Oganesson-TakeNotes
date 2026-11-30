@@ -10,7 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/note.dart';
 import '../ui/i18n.dart';
-import '../ui/urgency.dart' show noteColors, nearestThemeColor;
+import '../ui/urgency.dart' show noteColors, nearestThemeColor, themeNoteColors;
 import 'markdown.dart';
 import 'note_attachments.dart';
 import 'note_board.dart';
@@ -2078,15 +2078,24 @@ class AiTools {
     },
     {
       'name': 'set_color',
-      'description': 'Cambia el color de una nota (también el de su barra de '
-          'tiempo). Úsala cuando el usuario pida pintar, colorear o marcar '
-          'una nota con un color.',
+      'description': 'Cambia el color de una nota o de un evento del '
+          'calendario (también el de su barra de tiempo). En un evento '
+          'cambia a la vez todos los eventos con el mismo título (todas las '
+          'clases de una asignatura de un .ics). Los colores son 9 tonos del '
+          'tema, de oscuro a claro: profundo, oscuro, tostado, intenso, base, '
+          'suave, vivo, claro, pálido. Para distinguir asignaturas usa un '
+          'tono distinto para cada una. Úsala cuando el usuario pida pintar, '
+          'colorear o marcar algo con un color.',
       'parameters': _obj({
-        'id': _s('Id de la nota.'),
-        'color': _s('Color, o "ninguno" para quitarlo.', enumValues: [
-          for (final (name, _) in noteColors) name.toLowerCase(),
-          'ninguno',
-        ]),
+        'id': _s('Id de la nota o del evento.'),
+        'color': _s(
+            'Uno de los 9 tonos del tema, otro color (se usa el tono más '
+            'parecido) o "ninguno" para quitarlo.',
+            enumValues: [
+              for (final (name, _) in themeNoteColors) name.toLowerCase(),
+              for (final (name, _) in noteColors) name.toLowerCase(),
+              'ninguno',
+            ]),
       }, [
         'id',
         'color'
@@ -2787,21 +2796,42 @@ class AiTools {
         final name = '${a['color'] ?? ''}'.toLowerCase().trim();
         int? color;
         if (name != 'ninguno' && name.isNotEmpty) {
-          final m = noteColors.where((c) => c.$1.toLowerCase() == name);
+          final m = [...themeNoteColors, ...noteColors]
+              .where((c) => c.$1.toLowerCase() == name);
           if (m.isEmpty) return {'error': 'Color desconocido: $name'};
           color = nearestThemeColor(m.first.$2);
         }
-        if (!await _ask(trf(
-            'La IA quiere cambiar el color de «{0}». ¿Cambiarlo?',
-            [n.title]))) {
+        // Un evento arrastra a los de su mismo título (toda la asignatura),
+        // con un solo Deshacer para todos.
+        final targets = [n, ...repo.sameEvents(n.id)];
+        if (!await _ask(targets.length > 1
+            ? trf(
+                'La IA quiere cambiar el color de los {0} eventos «{1}». ¿Cambiarlo?',
+                [
+                    targets.length,
+                    n.title
+                  ])
+            : trf('La IA quiere cambiar el color de «{0}». ¿Cambiarlo?',
+                [n.title]))) {
           return _denied;
         }
-        _record(
-            'palette',
-            trf('Color de «{0}»: {1}', [n.title, name.isEmpty ? '—' : name]),
-            n);
-        repo.setColor(n.id, color);
-        return {'ok': true};
+        final snaps = [for (final t in targets) _snapshot(t)];
+        final shown = name.isEmpty ? '—' : name;
+        actions.add(AiAction(
+          icon: 'palette',
+          label: targets.length > 1
+              ? trf('Color de los {0} eventos «{1}»: {2}',
+                  [targets.length, n.title, shown])
+              : trf('Color de «{0}»: {1}', [n.title, shown]),
+          noteId: n.id,
+          undo: () {
+            for (final s in snaps) {
+              repo.restoreState(s);
+            }
+          },
+        ));
+        repo.setColorAll(n.id, color);
+        return {'ok': true, 'changed': targets.length};
 
       case 'link_notes':
         final n = _note(a['id']);
@@ -3125,7 +3155,7 @@ Cómo trabajar:
 - Si una búsqueda no da nada, prueba con sinónimos o palabras más generales antes de decir que no está.
 - Cada mensaje del usuario lleva al final un bloque <contexto> con la fecha y hora actuales, sus carpetas y su próxima agenda. Úsalo para entender "hoy", "mañana", "el viernes"… y para contestar sin llamar a funciones si ya basta. Las fechas que envíes van en ISO 8601 en hora local, sin zona; una fecha límite sin hora significa todo el día.
 - Una tarea es una nota con fecha límite ("due"); "start" es el inicio de su periodo.
-- Eventos del calendario: los importados de un .ics salen en list_calendar con kind=event, no en list_notes. Puedes leerlos y también cambiarlos, completarlos, moverlos de fecha o borrarlos con las mismas funciones que una nota. Nunca digas que son de solo lectura. Para encontrarlos por nombre usa list_calendar con query; si piden borrar o cambiar varios, haz todas las llamadas en la misma respuesta.
+- Eventos del calendario: los importados de un .ics salen en list_calendar con kind=event, no en list_notes. Puedes leerlos y también cambiarlos, completarlos, moverlos de fecha, cambiarles el color (set_color: pinta a la vez todos los eventos con el mismo título, p. ej. todas las clases de una asignatura) o borrarlos con las mismas funciones que una nota. Nunca digas que son de solo lectura ni que su color no se puede cambiar. Para encontrarlos por nombre usa list_calendar con query; si piden borrar o cambiar varios, haz todas las llamadas en la misma respuesta.
 - Para preparar lo que hay en el calendario (exámenes, entregas, viajes, reuniones…): mira list_calendar, lee los eventos que importen con read_note y crea tareas con create_note, con "due" antes del evento y related = id del evento. Reparte el trabajo en varios días si hace falta y no dupliques tareas que ya existan (míralo con list_tasks).
 - Para planificar o decir qué hacer primero, mira list_calendar y ordena por lo que vence antes, teniendo en cuenta los eventos y los choques de horario.
 - Si la petición es clara, hazla sin preguntar. Si es ambigua de verdad (varias notas encajan, falta la fecha…), haz una sola pregunta concreta antes de cambiar nada.

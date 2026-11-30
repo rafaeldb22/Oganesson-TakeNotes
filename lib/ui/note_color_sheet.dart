@@ -37,9 +37,19 @@ Future<void> showNoteColorSheet(
                         [tr(themeSettings.theme.name)]),
                     style: TextStyle(color: Palette.secondary(context))),
                 const SizedBox(height: 18),
+                if (repo.sameEvents(noteId) case final others
+                    when others.isNotEmpty) ...[
+                  Text(
+                      trf('También cambia los otros {0} eventos «{1}».',
+                          [others.length, repo.byId(noteId)!.title]),
+                      style: TextStyle(
+                          color: Palette.accent(context),
+                          fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 14),
+                ],
                 NoteColorPicker(
                   value: current,
-                  onChanged: (c) => repo.setColor(noteId, c),
+                  onChanged: (c) => repo.setColorAll(noteId, c),
                 ),
               ],
             ),

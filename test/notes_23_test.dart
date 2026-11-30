@@ -294,4 +294,29 @@ void main() {
         isFalse);
     expect(const NoteFilters(date: DateFilter.week, color: 7).count, 2);
   });
+
+  test('el color de un evento pinta toda su asignatura', () {
+    final repo = _repo();
+    final due = DateTime.now().toUtc().add(const Duration(days: 1));
+    Note make(String title, {bool event = true}) {
+      final n = repo.createNote(
+          dueAt: due, links: [if (event) Note.eventToken]);
+      repo.updateContent(n.id, title);
+      return n;
+    }
+
+    final calc = [make('Cálculo'), make('Cálculo'), make('cálculo ')];
+    final alg = make('Álgebra');
+    final note = make('Cálculo', event: false);
+    final shade = themeNoteColors.first.$2;
+    final algBefore = alg.color, noteBefore = note.color;
+
+    expect(repo.setColorAll(calc.first.id, shade), 3);
+    expect(calc.map((n) => n.color), everyElement(shade));
+    expect(alg.color, algBefore);
+    expect(note.color, noteBefore);
+    // Una nota normal solo cambia ella.
+    expect(repo.setColorAll(note.id, null), 1);
+    repo.dispose();
+  });
 }

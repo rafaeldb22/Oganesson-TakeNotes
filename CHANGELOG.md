@@ -2,6 +2,16 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.0.3] — 2026-11-30
+
+### Added
+- **Colour a whole subject at once**: changing the colour of a calendar event (for example a class
+  imported from a `.ics`) also changes every other event with the same title, so all your "Calculus"
+  classes share one colour. The colour sheet and the Dates sheet say how many events will change.
+- **The AI can colour events**: ask "put each subject in a different colour" and it uses the nine
+  theme shades, one subject per shade, with a single Undo for each subject. It no longer says event
+  colours can't be changed.
+
 ## [5.0.2] — 2026-11-30
 
 ### Changed

@@ -200,7 +200,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
     widget.repo.setCheckable(widget.noteId, _checkable);
     widget.repo.setAlerts(widget.noteId, _alerts);
     if (_color != widget.repo.byId(widget.noteId)?.color) {
-      widget.repo.setColor(widget.noteId, _color);
+      widget.repo.setColorAll(widget.noteId, _color);
     }
     Reminders.instance.askPermission();
     Navigator.pop(context);
@@ -437,9 +437,30 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                   onTap: () => _toggle('color'),
                   body: _open != 'color'
                       ? null
-                      : NoteColorPicker(
-                          value: _color,
-                          onChanged: (c) => setState(() => _color = c),
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (widget.repo.sameEvents(widget.noteId)
+                                case final others when others.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: Text(
+                                    trf(
+                                        'También cambia los otros {0} eventos «{1}».',
+                                        [
+                                          others.length,
+                                          widget.repo.byId(widget.noteId)!.title
+                                        ]),
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: p.accent,
+                                        fontWeight: FontWeight.w600)),
+                              ),
+                            NoteColorPicker(
+                              value: _color,
+                              onChanged: (c) => setState(() => _color = c),
+                            ),
+                          ],
                         ),
                 ),
                 _OptionRow(
