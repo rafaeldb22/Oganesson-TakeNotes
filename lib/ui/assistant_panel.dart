@@ -839,22 +839,20 @@ class _Bubble extends StatelessWidget {
                 ],
               ),
             ),
-          for (final a in message.actions)
+          // Varios cambios: una sola tarjeta que abre la lista entera, así el
+          // chat no se llena de cambios.
+          if (message.actions.length == 1)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: _ActionChip(
-                action: a,
-                exists: a.noteId != null && repo.byId(a.noteId!) != null,
-                onOpen: a.noteId == null ? null : () => onOpenNote(a.noteId!),
-                onUndo: a.undo == null || a.undone
-                    ? null
-                    : () {
-                        a.undo!();
-                        a.undone = true;
-                        onChanged();
-                        showToast(context, tr('Cambio deshecho'),
-                            icon: Icons.undo_rounded);
-                      },
+              child: _chip(context, message.actions.single),
+            )
+          else if (message.actions.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: _ChangesSummary(
+                actions: message.actions,
+                onTap: () => _showAll(context),
+                onUndoAll: () => _undoAll(context),
               ),
             ),
         ],
@@ -862,6 +860,148 @@ class _Bubble extends StatelessWidget {
           .animate()
           .fadeIn(duration: Anim.medium)
           .slideY(begin: 0.15, curve: Anim.curve, duration: Anim.medium),
+    );
+  }
+}
+
+extension on _Bubble {
+  Widget _chip(BuildContext context, AiAction a,
+          {VoidCallback? after, VoidCallback? refresh}) =>
+      _ActionChip(
+        action: a,
+        exists: a.noteId != null && repo.byId(a.noteId!) != null,
+        onOpen: a.noteId == null
+            ? null
+            : () {
+                after?.call();
+                onOpenNote(a.noteId!);
+              },
+        onUndo: a.undo == null || a.undone
+            ? null
+            : () {
+                a.undo!();
+                a.undone = true;
+                onChanged();
+                refresh?.call();
+                showToast(context, tr('Cambio deshecho'),
+                    icon: Icons.undo_rounded);
+              },
+      );
+
+  /// Deshace del último al primero (un cambio puede depender del anterior).
+  void _undoAll(BuildContext context) {
+    final pending =
+        message.actions.where((a) => a.undo != null && !a.undone).toList();
+    for (final a in pending.reversed) {
+      a.undo!();
+      a.undone = true;
+    }
+    onChanged();
+    showToast(context,
+        trn(pending.length, '{0} cambio deshecho', '{0} cambios deshechos'),
+        icon: Icons.undo_rounded);
+  }
+
+  Future<void> _showAll(BuildContext context) => showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        constraints: BoxConstraints(
+            maxWidth: 520, maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+        builder: (_) => StatefulBuilder(
+          builder: (sheet, setSheet) => SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              children: [
+                Text(
+                    trn(message.actions.length, '{0} cambio de la IA',
+                        '{0} cambios de la IA'),
+                    style: const TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                for (final (i, a) in message.actions.indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _chip(sheet, a,
+                              after: () => Navigator.pop(sheet),
+                              refresh: () => setSheet(() {}))
+                          .animate(delay: (25 * i).ms)
+                          .fadeIn(duration: Anim.medium)
+                          .slideY(begin: 0.2, curve: Anim.curve),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ).then((_) => onChanged());
+}
+
+/// Tarjeta "5 cambios": se toca para verlos todos; "Deshacer todo" a mano.
+class _ChangesSummary extends StatelessWidget {
+  const _ChangesSummary(
+      {required this.actions, required this.onTap, required this.onUndoAll});
+  final List<AiAction> actions;
+  final VoidCallback onTap;
+  final VoidCallback onUndoAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final undone = actions.where((a) => a.undone).length;
+    final canUndo = actions.any((a) => a.undo != null && !a.undone);
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 360),
+      decoration: BoxDecoration(
+        color: p.accent.withValues(alpha: 0.09),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: p.accent.withValues(alpha: 0.25)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.auto_awesome_rounded, size: 16, color: p.accent),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(trn(actions.length, '{0} cambio', '{0} cambios'),
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w700)),
+                      Text(
+                          undone == 0
+                              ? tr('Toca para ver todo lo que ha hecho')
+                              : trn(undone, '{0} deshecho', '{0} deshechos'),
+                          style: TextStyle(fontSize: 11.5, color: p.secondary)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                if (canUndo)
+                  TextButton(
+                    onPressed: onUndoAll,
+                    style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact),
+                    child: Text(tr('Deshacer todo')),
+                  ),
+                Icon(Icons.chevron_right_rounded, size: 20, color: p.secondary),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

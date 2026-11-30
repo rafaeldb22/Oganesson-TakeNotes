@@ -2,6 +2,13 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [4.2.3] — 2026-11-30
+
+### Changed
+- **AI changes grouped in the chat**: when the assistant makes more than one change, the message
+  shows a single "N changes" card instead of one card per change. Tap it to see everything it did
+  (each with Open and Undo), or use **Undo all**.
+
 ## [4.2.2] — 2026-11-30
 
 ### Changed
