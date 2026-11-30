@@ -2,6 +2,17 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.0.0] — 2026-11-30
+
+Oganesson 5 brings together everything from the 4.2 series: the Year / Month / Week calendar with
+an hourly day panel and events, the new Dates sheet, nine theme shades for notes, grouped AI changes
+and a livelier note network.
+
+### Changed
+- **AI assistant input**: the attach button, the text and the send button are now level, the box
+  lights up in the theme colour while you type, and the send / stop button swaps with a smoother
+  spin-and-pop animation.
+
 ## [4.2.4] — 2026-11-30
 
 ### Changed

@@ -450,15 +450,34 @@ class _AssistantPanelState extends State<AssistantPanel> {
                 ),
         ),
         // Caja de texto.
+        // Al escribir, el borde toma el color del tema con un brillo suave.
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-          child: Container(
-            decoration: BoxDecoration(
-              color: p.searchFill,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: p.separator),
+          child: ListenableBuilder(
+            listenable: _focus,
+            builder: (context, child) => AnimatedContainer(
+              duration: Anim.medium,
+              curve: Anim.curve,
+              decoration: BoxDecoration(
+                color: p.searchFill,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                    color: _focus.hasFocus
+                        ? p.accent.withValues(alpha: 0.55)
+                        : p.separator,
+                    width: 1.2),
+                boxShadow: [
+                  BoxShadow(
+                    color:
+                        p.accent.withValues(alpha: _focus.hasFocus ? 0.16 : 0),
+                    blurRadius: 14,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.fromLTRB(4, 2, 4, 2),
+              child: child,
             ),
-            padding: const EdgeInsets.fromLTRB(4, 2, 6, 2),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               // Fotos adjuntas, con su ✕.
               AnimatedSize(
@@ -553,10 +572,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                  SizedBox(
+                    height: _row,
                     child: Builder(
                       builder: (btn) => IconButton(
+                        constraints: _btn,
+                        padding: EdgeInsets.zero,
                         tooltip: tr('Adjuntar fotos o archivos'),
                         onPressed: s.busy ? null : () => _attach(btn),
                         icon: const Icon(Icons.add_circle_outline_rounded),
@@ -578,18 +599,20 @@ class _AssistantPanelState extends State<AssistantPanel> {
                         contextMenuBuilder: textFieldMenu,
                         textInputAction: TextInputAction.newline,
                         onChanged: (_) => setState(() {}),
+                        textAlignVertical: TextAlignVertical.center,
                         decoration: InputDecoration(
                           hintText: tr('Pregunta o pide algo…'),
                           border: InputBorder.none,
                           isDense: true,
-                          contentPadding:
-                              const EdgeInsets.symmetric(vertical: 12),
+                          constraints: const BoxConstraints(minHeight: _row),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 10),
                         ),
                       ),
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
+                  SizedBox(
+                    height: _row,
                     // Mientras responde, el botón detiene la respuesta.
                     child: AnimatedScale(
                       scale: _input.text.trim().isEmpty &&
@@ -600,18 +623,29 @@ class _AssistantPanelState extends State<AssistantPanel> {
                       duration: Anim.medium,
                       curve: Curves.easeOutBack,
                       child: AnimatedSwitcher(
-                        duration: Anim.fast,
-                        transitionBuilder: (c, a) =>
-                            ScaleTransition(scale: a, child: c),
+                        duration: Anim.medium,
+                        switchInCurve: Curves.easeOutBack,
+                        switchOutCurve: Curves.easeIn,
+                        transitionBuilder: (c, a) => FadeTransition(
+                          opacity: a,
+                          child: RotationTransition(
+                            turns: Tween(begin: -0.12, end: 0.0).animate(a),
+                            child: ScaleTransition(scale: a, child: c),
+                          ),
+                        ),
                         child: s.busy
                             ? IconButton.filledTonal(
                                 key: const ValueKey('detener'),
+                                constraints: _btn,
+                                padding: EdgeInsets.zero,
                                 tooltip: tr('Detener'),
                                 onPressed: s.cancel,
                                 icon: const Icon(Icons.stop_rounded),
                               )
                             : IconButton.filled(
                                 key: const ValueKey('enviar'),
+                                constraints: _btn,
+                                padding: EdgeInsets.zero,
                                 tooltip: tr('Enviar'),
                                 onPressed: _input.text.trim().isEmpty &&
                                         !_hasAttachments
@@ -630,6 +664,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
       ],
     );
   }
+
+  /// Los dos botones y la caja miden lo mismo (44): todo queda a nivel.
+  static const _row = 44.0;
+  static const _btn = BoxConstraints.tightFor(width: 40, height: 40);
 }
 
 IconData _fileIcon(String name) {

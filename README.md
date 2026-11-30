@@ -40,7 +40,7 @@
   <img src="docs/screenshot-calendar.png" width="49%" alt="Note editor (Sepia light theme)">
 </p>
 
-## New in 4.2
+## New in 5.0
 
 <table>
   <tr>
@@ -51,7 +51,8 @@
 
 - 📅 **Year, Month and Week calendar** with an **hourly day panel** like Google Calendar, a current-time line and colours that follow your theme.
 - 🗓️ **Events**: calendar-only items (tap a day or a free hour), separate from tasks. Google Calendar and `.ics` imports come in as events.
-- ✨ **The AI plans around your calendar**: it reads your events and creates tasks to prepare for them.
+- 🎨 **Nine shades of your theme** for notes (blues in a blue theme, browns in Coffee), also from the Dates sheet.
+- ✨ **The AI plans around your calendar** and groups what it did into one card you can open, with **Undo all**.
 - ⚡ **Lighter and fixed**: typing no longer redraws the whole app, one bad note can't block sync any more, and timed tasks end at their time, not at midnight.
 
 Full list in the [changelog](CHANGELOG.md).
