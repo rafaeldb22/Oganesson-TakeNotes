@@ -71,6 +71,26 @@ void main() {
         }
       });
     }
+    for (final spec in [WidgetSpecs.semanaM, WidgetSpecs.semanaL]) {
+      testWidgets('${spec.key} $m', (t) async {
+        // Muchas cosas el mismo día: tienen que caber o salir "+N".
+        final busy = [
+          ...tasks,
+          for (var i = 0; i < 12; i++)
+            Note(
+                id: 'e$i',
+                content: 'Clase de Cálculo $i',
+                createdAt: now,
+                updatedAt: now,
+                remindAt: DateTime(now.year, now.month, now.day, 8 + i),
+                dueAt: DateTime(now.year, now.month, now.day, 9 + i)),
+        ];
+        for (final list in [busy, <Note>[]]) {
+          await render(t, spec.size,
+              WeekWidgetImage(notes: list, colors: colors, dark: dark));
+        }
+      });
+    }
     for (final spec in [WidgetSpecs.proximaW, WidgetSpecs.proximaS]) {
       testWidgets('${spec.key} $m', (t) async {
         for (final note in [tasks.first, null]) {

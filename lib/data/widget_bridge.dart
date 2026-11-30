@@ -87,6 +87,7 @@ class WidgetBridge {
       return {
         'CalendarioWidget',
         'TareasWidget',
+        'SemanaWidget',
         'ProximaWidget',
         'FijadasWidget'
       };
@@ -158,6 +159,15 @@ class WidgetBridge {
               spec.size);
         }
         await HomeWidget.updateWidget(androidName: 'TareasWidget');
+      }
+      if (installed.contains('SemanaWidget')) {
+        for (final spec in [WidgetSpecs.semanaM, WidgetSpecs.semanaL]) {
+          await render(
+              WeekWidgetImage(notes: calendar, colors: colors, dark: dark),
+              spec.key,
+              spec.size);
+        }
+        await HomeWidget.updateWidget(androidName: 'SemanaWidget');
       }
       if (installed.contains('ProximaWidget')) {
         await HomeWidget.saveWidgetData<String>('proxima_id', next?.id ?? '');

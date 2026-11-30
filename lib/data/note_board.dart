@@ -349,7 +349,10 @@ Offset _catmull(Offset p0, Offset p1, Offset p2, Offset p3, double t) {
 
 /// Pinta un trazo con una curva que pasa por todos sus puntos. Con presión,
 /// el grosor cambia poco a poco a lo largo de la curva.
-void paintBoardStroke(Canvas canvas, BoardStroke s, Color ink) {
+/// Con [live] (el trazo que se está dibujando) el final no se afina: es la
+/// punta del lápiz, y afinarla hacía que la línea pareciera ir detrás.
+void paintBoardStroke(Canvas canvas, BoardStroke s, Color ink,
+    {bool live = false}) {
   final paint = Paint()
     ..color = s.color == 0 ? ink : Color(s.color)
     ..strokeCap = StrokeCap.round
@@ -404,7 +407,8 @@ void paintBoardStroke(Canvas canvas, BoardStroke s, Color ink) {
   final taper = math.min(total * 0.18, s.width * 3);
   if (taper > 0) {
     for (var i = 0; i < r.length; i++) {
-      final edge = math.min(along[i], total - along[i]) / taper;
+      final edge =
+          (live ? along[i] : math.min(along[i], total - along[i])) / taper;
       if (edge < 1) r[i] *= 0.45 + 0.55 * math.sin(edge * math.pi / 2);
     }
   }

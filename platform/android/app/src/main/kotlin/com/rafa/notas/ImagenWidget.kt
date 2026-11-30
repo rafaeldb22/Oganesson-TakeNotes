@@ -111,6 +111,14 @@ class ProximaWidget : ImagenWidget() {
     }
 }
 
+/** La semana de lunes a domingo con lo de cada día (4x2 o 4x4). Abre el calendario. */
+class SemanaWidget : ImagenWidget() {
+    override fun imageKey(w: Int, h: Int) =
+        if (h < 230) "semana_img_m" else "semana_img_l"
+
+    override fun clickUri(data: SharedPreferences) = "notas://calendario"
+}
+
 /** Notas fijadas (o recientes). Abre la app. */
 class FijadasWidget : ImagenWidget() {
     override fun imageKey(w: Int, h: Int) =

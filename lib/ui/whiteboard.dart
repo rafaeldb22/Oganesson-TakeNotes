@@ -436,6 +436,12 @@ class _WhiteboardState extends State<Whiteboard>
 
   final _focus = FocusNode(debugLabel: 'pizarra');
   final _live = ValueNotifier<int>(0);
+
+  /// Sube solo si cambia el zoom o el desplazamiento: la hoja de fondo (con
+  /// todos los trazos hechos) no se repinta a cada movimiento del lápiz.
+  final _view = ValueNotifier<int>(0);
+  Offset? _viewOffset;
+  double? _viewScale;
   Offset _offset = Offset.zero;
   double _scale = 1;
   Size _size = Size.zero;
@@ -564,6 +570,7 @@ class _WhiteboardState extends State<Whiteboard>
   void dispose() {
     _c.removeListener(_onBoard);
     _paperAnim.dispose();
+    _view.dispose();
     _hold?.cancel();
     _focus.dispose();
     _live.dispose();
@@ -576,7 +583,14 @@ class _WhiteboardState extends State<Whiteboard>
 
   Offset _world(Offset local) => (local - _offset) / _scale;
 
-  void _repaint() => _live.value++;
+  void _repaint() {
+    if (_offset != _viewOffset || _scale != _viewScale) {
+      _viewOffset = _offset;
+      _viewScale = _scale;
+      _view.value++;
+    }
+    _live.value++;
+  }
 
   Future<void> _loadBitmap(String src) async {
     final path = NoteImages.pathOf(src);
@@ -1189,13 +1203,23 @@ class _WhiteboardState extends State<Whiteboard>
                   onPointerCancel: _onCancel,
                   onPointerSignal: _onSignal,
                   child: ClipRect(
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        key: const ValueKey('pizarra'),
-                        size: Size.infinite,
-                        painter: _BoardPainter(this, ink, p),
+                    // Dos capas: la hoja con lo ya dibujado (se queda en
+                    // caché) y encima lo que cambia a cada movimiento.
+                    child: Stack(fit: StackFit.expand, children: [
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          size: Size.infinite,
+                          painter: _SheetPainter(this, ink, p),
+                        ),
                       ),
-                    ),
+                      RepaintBoundary(
+                        child: CustomPaint(
+                          key: const ValueKey('pizarra'),
+                          size: Size.infinite,
+                          painter: _BoardPainter(this, ink, p),
+                        ),
+                      ),
+                    ]),
                   ),
                 ),
               ),
@@ -1212,12 +1236,17 @@ abstract final class BoardRotateGap {
   static const value = _WhiteboardState._rotateGap;
 }
 
-class _BoardPainter extends CustomPainter {
-  _BoardPainter(this.s, this.ink, this.colors)
-      : super(repaint: Listenable.merge([s._live, s._c, s._paperAnim]));
+/// Fondo: la hoja, sus puntos y todo lo ya dibujado (sin lo seleccionado).
+class _SheetPainter extends CustomPainter {
+  _SheetPainter(this.s, this.ink, this.colors)
+      : offset = s._offset,
+        scale = s._scale,
+        super(repaint: Listenable.merge([s._view, s._c, s._paperAnim]));
   final _WhiteboardState s;
   final Color ink;
   final NotasColors colors;
+  final Offset offset;
+  final double scale;
 
   void _paintDots(Canvas canvas, Size size) {
     var step = 26.0;
@@ -1241,16 +1270,6 @@ class _BoardPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round);
   }
 
-  void _dashed(Canvas canvas, Path path, Paint paint, double dash) {
-    for (final m in path.computeMetrics()) {
-      var d = 0.0;
-      while (d < m.length) {
-        canvas.drawPath(m.extractPath(d, d + dash), paint);
-        d += dash * 2;
-      }
-    }
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
     // La hoja: un cuadrado con sombra suave; los puntos solo dentro.
@@ -1272,13 +1291,47 @@ class _BoardPainter extends CustomPainter {
     canvas.clipRRect(sheet);
     _paintDots(canvas, size);
     canvas.restore();
-    final c = s._c;
-    final frame = colors.separator;
-    final fixed = s._fixedPicture(ink, frame);
+    final fixed = s._fixedPicture(ink, colors.separator);
     canvas.save();
     canvas.translate(s._offset.dx, s._offset.dy);
     canvas.scale(s._scale);
     canvas.drawPicture(fixed);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SheetPainter o) =>
+      o.ink != ink ||
+      o.colors != colors ||
+      o.offset != offset ||
+      o.scale != scale;
+}
+
+/// Encima: lo seleccionado, el trazo en curso, el lazo y el puntero.
+class _BoardPainter extends CustomPainter {
+  _BoardPainter(this.s, this.ink, this.colors)
+      : super(repaint: Listenable.merge([s._live, s._c, s._paperAnim]));
+  final _WhiteboardState s;
+  final Color ink;
+  final NotasColors colors;
+
+  void _dashed(Canvas canvas, Path path, Paint paint, double dash) {
+    for (final m in path.computeMetrics()) {
+      var d = 0.0;
+      while (d < m.length) {
+        canvas.drawPath(m.extractPath(d, d + dash), paint);
+        d += dash * 2;
+      }
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = s._c;
+    final frame = colors.separator;
+    canvas.save();
+    canvas.translate(s._offset.dx, s._offset.dy);
+    canvas.scale(s._scale);
 
     // Lo seleccionado se pinta ya transformado mientras se arrastra.
     final t = s._xform;
@@ -1306,7 +1359,8 @@ class _BoardPainter extends CustomPainter {
               s._strokeIsMarker ? c.markerWidth : c.penWidth,
               extra ? [...s._points!, raw] : s._points!,
               extra ? [...s._factors!, s._factors!.last] : s._factors!),
-          ink);
+          ink,
+          live: true);
     }
     final dash = Paint()
       ..style = PaintingStyle.stroke

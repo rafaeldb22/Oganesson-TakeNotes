@@ -2,6 +2,24 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.1.0] — 2026-12-01
+
+### Added
+- **Week widget for Android** ("Oganesson · Semana", 4x2 or 4x4): Monday to Sunday in columns with
+  today highlighted and each day's events and tasks as coloured pills (all-day first, then by start
+  time; "+N" when they don't fit). Tapping it opens the calendar.
+
+### Changed
+- **AI changes look better**: the card in the chat shows the kinds of change as icons and a summary
+  ("3 notes created · 2 dates"); its sheet lists every change in one card with Open and Undo buttons,
+  an "Undone" tag, and a big **Undo all** button.
+- **Smoother pen on the whiteboard**: the line no longer thins out under the pen tip while you draw
+  (it looked like it was lagging behind), and the sheet with everything already drawn is cached, so
+  each pen movement only repaints the new stroke.
+- **Lighter notes list on the phone**: long sections are no longer built in one piece; only the notes
+  on screen are built and animated, so scrolling and typing stay smooth with many notes.
+- Events with the same title (the classes of a subject) share a shade even without a chosen colour.
+
 ## [5.0.3] — 2026-11-30
 
 ### Added

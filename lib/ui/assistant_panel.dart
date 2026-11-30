@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -890,7 +891,6 @@ class _Bubble extends StatelessWidget {
               child: _ChangesSummary(
                 actions: message.actions,
                 onTap: () => _showAll(context),
-                onUndoAll: () => _undoAll(context),
               ),
             ),
         ],
@@ -945,71 +945,289 @@ extension on _Bubble {
         useSafeArea: true,
         isScrollControlled: true,
         constraints: BoxConstraints(
-            maxWidth: 520, maxHeight: MediaQuery.sizeOf(context).height * 0.8),
-        builder: (_) => StatefulBuilder(
-          builder: (sheet, setSheet) => SafeArea(
+            maxWidth: 520, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+        builder: (_) => StatefulBuilder(builder: (sheet, setSheet) {
+          final p = Palette.of(sheet);
+          final actions = message.actions;
+          final canUndo = actions.any((a) => a.undo != null && !a.undone);
+          return SafeArea(
             child: ListView(
               shrinkWrap: true,
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
               children: [
-                Text(
-                    trn(message.actions.length, '{0} cambio de la IA',
-                        '{0} cambios de la IA'),
-                    style: const TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 12),
-                for (final (i, a) in message.actions.indexed)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: _chip(sheet, a,
-                              after: () => Navigator.pop(sheet),
-                              refresh: () => setSheet(() {}))
-                          .animate(delay: (25 * i).ms)
-                          .fadeIn(duration: Anim.medium)
-                          .slideY(begin: 0.2, curve: Anim.curve),
+                Row(children: [
+                  _ChangeIcons(actions: actions, size: 34),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(tr('Cambios de la IA'),
+                            style: const TextStyle(
+                                fontSize: 20, fontWeight: FontWeight.w800)),
+                        Text(_ChangesSummary.describe(actions),
+                            style: TextStyle(fontSize: 13, color: p.secondary)),
+                      ],
                     ),
                   ),
+                ]),
+                const SizedBox(height: 16),
+                // Todas en una tarjeta, separadas por líneas finas.
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: ColoredBox(
+                    color: p.background,
+                    child: Column(children: [
+                      for (final (i, a) in actions.indexed) ...[
+                        if (i > 0)
+                          Divider(height: 1, indent: 58, color: p.separator),
+                        _ChangeRow(
+                          action: a,
+                          exists:
+                              a.noteId != null && repo.byId(a.noteId!) != null,
+                          onOpen: a.noteId == null
+                              ? null
+                              : () {
+                                  Navigator.pop(sheet);
+                                  onOpenNote(a.noteId!);
+                                },
+                          onUndo: a.undo == null || a.undone
+                              ? null
+                              : () {
+                                  a.undo!();
+                                  a.undone = true;
+                                  onChanged();
+                                  setSheet(() {});
+                                },
+                        )
+                            .animate(delay: (30 * math.min(i, 12)).ms)
+                            .fadeIn(duration: Anim.medium)
+                            .slideX(begin: 0.06, curve: Anim.curve),
+                      ],
+                    ]),
+                  ),
+                ),
+                AnimatedSize(
+                  duration: Anim.medium,
+                  curve: Anim.curve,
+                  child: !canUndo
+                      ? const SizedBox(width: double.infinity)
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: FilledButton.tonalIcon(
+                            onPressed: () {
+                              _undoAll(context);
+                              setSheet(() {});
+                            },
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14)),
+                            ),
+                            icon: const Icon(Icons.undo_rounded, size: 18),
+                            label: Text(tr('Deshacer todo')),
+                          ),
+                        ),
+                ),
               ],
             ),
-          ),
-        ),
+          );
+        }),
       ).then((_) => onChanged());
 }
 
-/// Tarjeta "5 cambios": se toca para verlos todos; "Deshacer todo" a mano.
-class _ChangesSummary extends StatelessWidget {
-  const _ChangesSummary(
-      {required this.actions, required this.onTap, required this.onUndoAll});
+/// Iconos de los tipos de cambio, montados uno encima de otro (hasta 3).
+class _ChangeIcons extends StatelessWidget {
+  const _ChangeIcons({required this.actions, this.size = 26});
   final List<AiAction> actions;
-  final VoidCallback onTap;
-  final VoidCallback onUndoAll;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final p = Palette.of(context);
+    final kinds = <String>[];
+    for (final a in actions) {
+      if (!kinds.contains(a.icon)) kinds.add(a.icon);
+      if (kinds.length == 3) break;
+    }
+    final step = size * 0.62;
+    return SizedBox(
+      width: size + step * (kinds.length - 1),
+      height: size,
+      child: Stack(children: [
+        for (final (i, k) in kinds.indexed)
+          Positioned(
+            left: step * i,
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(
+                    p.accent.withValues(alpha: 0.16 + 0.06 * i), p.card),
+                shape: BoxShape.circle,
+                border: Border.all(color: p.card, width: 2),
+              ),
+              child: Icon(_ActionChip._icons[k] ?? Icons.check_rounded,
+                  size: size * 0.5, color: p.accent),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Una fila de la lista de cambios: icono, qué hizo, Abrir y Deshacer.
+class _ChangeRow extends StatelessWidget {
+  const _ChangeRow({
+    required this.action,
+    required this.exists,
+    this.onOpen,
+    this.onUndo,
+  });
+  final AiAction action;
+  final bool exists;
+  final VoidCallback? onOpen;
+  final VoidCallback? onUndo;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final done = action.undone;
+    return AnimatedOpacity(
+      duration: Anim.medium,
+      opacity: done ? 0.55 : 1,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+        child: Row(children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: p.accent.withValues(alpha: 0.13),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(_ActionChip._icons[action.icon] ?? Icons.check_rounded,
+                size: 18, color: p.accent),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(action.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    decoration: done ? TextDecoration.lineThrough : null)),
+          ),
+          if (done)
+            Container(
+              margin: const EdgeInsets.only(left: 6, right: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: p.secondary.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(tr('Deshecho'),
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: p.secondary)),
+            )
+          else ...[
+            if (onOpen != null && exists)
+              IconButton(
+                tooltip: tr('Abrir'),
+                visualDensity: VisualDensity.compact,
+                onPressed: onOpen,
+                icon: Icon(Icons.open_in_new_rounded,
+                    size: 19, color: p.secondary),
+              ),
+            if (onUndo != null)
+              IconButton(
+                tooltip: tr('Deshacer'),
+                visualDensity: VisualDensity.compact,
+                onPressed: onUndo,
+                icon: Icon(Icons.undo_rounded, size: 19, color: p.accent),
+              ),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// Tarjeta "5 cambios" en el chat: los iconos de lo que hizo y un resumen
+/// ("3 notas creadas · 2 fechas"). Se toca para verlos todos.
+class _ChangesSummary extends StatelessWidget {
+  const _ChangesSummary({required this.actions, required this.onTap});
+  final List<AiAction> actions;
+  final VoidCallback onTap;
+
+  static const _kinds = <String, (String, String)>{
+    'note_add': ('{0} nota creada', '{0} notas creadas'),
+    'alarm': ('{0} fecha', '{0} fechas'),
+    'event_busy': ('{0} fecha quitada', '{0} fechas quitadas'),
+    'task_alt': ('{0} completada', '{0} completadas'),
+    'edit': ('{0} editada', '{0} editadas'),
+    'folder': ('{0} movida', '{0} movidas'),
+    'push_pin': ('{0} fijada', '{0} fijadas'),
+    'archive': ('{0} archivada', '{0} archivadas'),
+    'delete': ('{0} borrada', '{0} borradas'),
+    'palette': ('{0} color', '{0} colores'),
+    'link': ('{0} enlace', '{0} enlaces'),
+    'attach_file': ('{0} adjunto', '{0} adjuntos'),
+  };
+
+  /// "3 notas creadas · 2 fechas" (los tres tipos más repetidos).
+  static String describe(List<AiAction> actions) {
     final undone = actions.where((a) => a.undone).length;
-    final canUndo = actions.any((a) => a.undo != null && !a.undone);
+    if (undone == actions.length) {
+      return trn(undone, '{0} deshecho', '{0} deshechos');
+    }
+    final count = <String, int>{};
+    for (final a in actions.where((a) => !a.undone)) {
+      count[a.icon] = (count[a.icon] ?? 0) + 1;
+    }
+    final top = count.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final parts = [
+      for (final e in top.take(3))
+        trn(e.value, (_kinds[e.key] ?? ('{0} cambio', '{0} cambios')).$1,
+            (_kinds[e.key] ?? ('{0} cambio', '{0} cambios')).$2),
+      if (undone > 0) trn(undone, '{0} deshecho', '{0} deshechos'),
+    ];
+    return parts.join(' · ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
     return Container(
       constraints: const BoxConstraints(maxWidth: 360),
       decoration: BoxDecoration(
-        color: p.accent.withValues(alpha: 0.09),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.accent.withValues(alpha: 0.25)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            p.accent.withValues(alpha: 0.12),
+            p.accent.withValues(alpha: 0.05),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.accent.withValues(alpha: 0.22)),
       ),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 4, 4, 4),
+            padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.auto_awesome_rounded, size: 16, color: p.accent),
-                const SizedBox(width: 8),
+                _ChangeIcons(actions: actions),
+                const SizedBox(width: 10),
                 Flexible(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1017,24 +1235,26 @@ class _ChangesSummary extends StatelessWidget {
                     children: [
                       Text(trn(actions.length, '{0} cambio', '{0} cambios'),
                           style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w700)),
-                      Text(
-                          undone == 0
-                              ? tr('Toca para ver todo lo que ha hecho')
-                              : trn(undone, '{0} deshecho', '{0} deshechos'),
-                          style: TextStyle(fontSize: 11.5, color: p.secondary)),
+                              fontSize: 14, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 1),
+                      Text(describe(actions),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: p.secondary)),
                     ],
                   ),
                 ),
-                const SizedBox(width: 4),
-                if (canUndo)
-                  TextButton(
-                    onPressed: onUndoAll,
-                    style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact),
-                    child: Text(tr('Deshacer todo')),
+                const SizedBox(width: 6),
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: p.accent.withValues(alpha: 0.14),
+                    shape: BoxShape.circle,
                   ),
-                Icon(Icons.chevron_right_rounded, size: 20, color: p.secondary),
+                  child: Icon(Icons.chevron_right_rounded,
+                      size: 20, color: p.accent),
+                ),
               ],
             ),
           ),

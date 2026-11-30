@@ -98,7 +98,7 @@ Sign in with the **same account** on every device and your notes sync automatica
 - **Pomodoro** — floating tomato on PC, notification with progress bar on Android, synced between devices.
 - **Sync** — real-time between Android and Windows through Supabase, works offline.
 - **Windows** — lives in the tray, starts with Windows, **Ctrl+Alt+N** quick note from anywhere, Ctrl+K command palette, every shortcut in Ctrl+/.
-- **Android** — home-screen widgets: calendar, tasks, next task, pinned notes, quick actions.
+- **Android** — home-screen widgets: month calendar, week, tasks, next task, pinned notes, quick actions.
 - **Look** — 14 themes with light and dark modes, with 9 shades of the theme colour for notes. Spanish and English.
 - **Updates** — the app checks GitHub Releases and updates itself in one click.
 

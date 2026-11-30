@@ -115,6 +115,10 @@ String fechaLarga(DateTime utc) {
 
 const mesesNombre = _meses;
 
+/// "dic" / "Dec": el mes en tres letras.
+String mesCorto(DateTime d) =>
+    (_en ? _monthsEn[d.month - 1] : _meses[d.month - 1]).substring(0, 3);
+
 String nombreMes(int month, int year) => _en
     ? '${_monthsEn[month - 1]} $year'
     : '${_meses[month - 1][0].toUpperCase()}${_meses[month - 1].substring(1)} $year';

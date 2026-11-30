@@ -15,18 +15,27 @@ DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 String hm(int h, int m) => '$h:${m.toString().padLeft(2, '0')}';
 
 /// Color de una nota en el calendario (barras del mes y bloques por horas).
-Color calendarColor(BuildContext context, Note n) {
-  if (n.done) return Palette.secondary(context);
-  // Solo tonos del tema (en el café, marrones): el color elegido o, si no
-  // tiene, la nota decide cuál de los 9; así se distinguen sin desentonar.
+Color calendarColor(BuildContext context, Note n) => n.done
+    ? Palette.secondary(context)
+    : noteShade(n, Palette.accent(context),
+        dark: Theme.of(context).brightness == Brightness.dark);
+
+/// Tono del tema de [n] (sin contexto: también para los widgets de Android).
+/// Solo tonos del tema (en el café, marrones): el color elegido o, si no
+/// tiene, la nota decide cuál de los 9; así se distinguen sin desentonar.
+Color noteShade(Note n, Color accent, {required bool dark}) {
   final colors = themeNoteColors;
-  var i = n.id.hashCode.abs() % colors.length;
+  // Los eventos con el mismo título (las clases de una asignatura) comparten
+  // tono aunque no tengan color elegido.
+  final seed = n.isCalendarEvent
+      ? n.title.trim().toLowerCase().hashCode
+      : n.id.hashCode;
+  var i = seed.abs() % colors.length;
   if (n.color != null) {
     final k = colors.indexWhere((c) => c.$2 == nearestThemeColor(n.color!));
     if (k >= 0) i = k;
   }
-  return themeShade(Palette.accent(context), i,
-      dark: Theme.of(context).brightness == Brightness.dark);
+  return themeShade(accent, i, dark: dark);
 }
 
 /// Texto legible encima de [fill] (pintado sobre la tarjeta).

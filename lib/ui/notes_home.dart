@@ -2182,6 +2182,22 @@ class _NotesHomeState extends State<NotesHome> {
 
   /// Tarjeta con las filas de unas notas.
   Widget _tilesCard(BuildContext context, List<Note> notes, bool wide,
+          int Function() nextIndex) =>
+      AnimatedSize(
+        duration: Anim.medium,
+        curve: Anim.curve,
+        alignment: Alignment.topCenter,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Material(
+            color: Palette.card(context),
+            child: Column(children: _tileRows(context, notes, wide, nextIndex)),
+          ),
+        ),
+      );
+
+  /// Las filas de una tarjeta de notas (con su separador y su entrada).
+  List<Widget> _tileRows(BuildContext context, List<Note> notes, bool wide,
       int Function() nextIndex) {
     final tiles = <Widget>[];
     // Fuera de la ventana de entrada las filas aparecen ya colocadas
@@ -2236,18 +2252,7 @@ class _NotesHomeState extends State<NotesHome> {
             .slideY(begin: 0.25, curve: Anim.curve, duration: Anim.slow),
       ));
     }
-    return AnimatedSize(
-      duration: Anim.medium,
-      curve: Anim.curve,
-      alignment: Alignment.topCenter,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
-        child: Material(
-          color: Palette.card(context),
-          child: Column(children: tiles),
-        ),
-      ),
-    );
+    return tiles;
   }
 
   List<Widget> _section(BuildContext context, String? title, List<Note> notes,
@@ -2270,10 +2275,19 @@ class _NotesHomeState extends State<NotesHome> {
         child:
             onDrop == null ? header : DropZone(onDrop: onDrop, child: header),
       ),
-      if (notes.isNotEmpty)
+      // Cada fila es un hijo de la lista (no una tarjeta con todas): así la
+      // lista solo construye y anima las que se ven. La tarjeta se dibuja
+      // redondeando la primera y la última.
+      for (final (i, row) in _tileRows(context, notes, wide, nextIndex).indexed)
         KeyedSubtree(
-          key: ValueKey('seccion-$title'),
-          child: _tilesCard(context, notes, wide, nextIndex),
+          key: ValueKey('seccion-$title-${notes[i].id}'),
+          child: ClipRRect(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(i == 0 ? 12 : 0),
+              bottom: Radius.circular(i == notes.length - 1 ? 12 : 0),
+            ),
+            child: Material(color: Palette.card(context), child: row),
+          ),
         ),
     ];
   }

@@ -78,6 +78,19 @@
                 android:resource="@xml/calendario_widget_info" />
         </receiver>
 
+        <!-- Week calendar: Monday to Sunday -->
+        <receiver
+            android:name=".SemanaWidget"
+            android:exported="false"
+            android:label="Oganesson · Semana">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/semana_widget_info" />
+        </receiver>
+
         <!-- More widgets: tasks, next task, pinned notes, quick actions -->
         <receiver
             android:name=".TareasWidget"

@@ -2,6 +2,7 @@
 <resources>
     <string name="widget_desc">Última nota y botón para escribir una nueva</string>
     <string name="widget_calendario_desc">Calendario del mes y tareas por fecha límite</string>
+    <string name="widget_semana_desc">Tu semana de lunes a domingo, con los eventos y tareas de cada día</string>
     <string name="widget_tareas_desc">Tareas de hoy y próximas, con su mecha de tiempo</string>
     <string name="widget_proxima_desc">La próxima tarea con cuenta atrás</string>
     <string name="widget_fijadas_desc">Tus notas fijadas (o las más recientes)</string>
