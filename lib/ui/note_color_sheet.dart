@@ -19,11 +19,6 @@ Future<void> showNoteColorSheet(
       listenable: repo,
       builder: (context, _) {
         final current = repo.byId(noteId)?.color;
-        final options = <(String, int?)>[
-          (tr('Automático'), null),
-          // Solo 6, del tema que está puesto.
-          ...themeNoteColors
-        ];
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -40,24 +35,9 @@ Future<void> showNoteColorSheet(
                         [tr(themeSettings.theme.name)]),
                     style: TextStyle(color: Palette.secondary(context))),
                 const SizedBox(height: 18),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    for (var i = 0; i < options.length; i++)
-                      _Swatch(
-                        name: tr(options[i].$1),
-                        color: options[i].$2,
-                        selected: options[i].$2 == current,
-                        onTap: () => repo.setColor(noteId, options[i].$2),
-                      )
-                          .animate(delay: (15 * i).ms)
-                          .fadeIn(duration: Anim.medium)
-                          .scale(
-                              begin: const Offset(0.7, 0.7),
-                              curve: Curves.easeOutBack,
-                              duration: Anim.slow),
-                  ],
+                NoteColorPicker(
+                  value: current,
+                  onChanged: (c) => repo.setColor(noteId, c),
                 ),
               ],
             ),
@@ -66,6 +46,39 @@ Future<void> showNoteColorSheet(
       },
     ),
   );
+}
+
+/// "Automático" y los 9 tonos del tema puesto (también en la hoja de fechas).
+class NoteColorPicker extends StatelessWidget {
+  const NoteColorPicker(
+      {super.key, required this.value, required this.onChanged});
+  final int? value;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = <(String, int?)>[
+      (tr('Automático'), null),
+      ...themeNoteColors
+    ];
+    final current = value == null ? null : nearestThemeColor(value!);
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: [
+        for (var i = 0; i < options.length; i++)
+          _Swatch(
+            name: tr(options[i].$1),
+            color: options[i].$2,
+            selected: options[i].$2 == current,
+            onTap: () => onChanged(options[i].$2),
+          ).animate(delay: (15 * i).ms).fadeIn(duration: Anim.medium).scale(
+              begin: const Offset(0.7, 0.7),
+              curve: Curves.easeOutBack,
+              duration: Anim.slow),
+      ],
+    );
+  }
 }
 
 class _Swatch extends StatelessWidget {

@@ -1887,48 +1887,55 @@ class _TemporalBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = urgencyColor(context, note);
-    return Container(
-      margin: const EdgeInsets.only(top: 6, bottom: 10),
-      padding: const EdgeInsets.fromLTRB(6, 8, 12, 10),
-      decoration: BoxDecoration(
+    // Todo el recuadro abre las fechas (el ratón lo resalta entero); el
+    // botón de completar sigue recibiendo su propio toque.
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 10),
+      child: Material(
         color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          if (!note.checkable && !note.done)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
-              child: Icon(Icons.event_rounded, size: 22, color: color),
-            )
-          else
-            IconButton(
-              tooltip: note.done ? tr('Marcar pendiente') : tr('Completar'),
-              onPressed: onToggleDone,
-              icon: AnimatedSwitcher(
-                duration: Anim.medium,
-                transitionBuilder: (c, a) => ScaleTransition(
-                    scale:
-                        CurvedAnimation(parent: a, curve: Curves.easeOutBack),
-                    child: c),
-                child: Icon(
-                  note.done ? Icons.check_circle : Icons.radio_button_unchecked,
-                  key: ValueKey(note.done),
-                  color: color,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onEdit,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(6, 8, 12, 10),
+            child: Row(
+              children: [
+                if (!note.checkable && !note.done)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 6, 8),
+                    child: Icon(Icons.event_rounded, size: 22, color: color),
+                  )
+                else
+                  IconButton(
+                    tooltip:
+                        note.done ? tr('Marcar pendiente') : tr('Completar'),
+                    onPressed: onToggleDone,
+                    icon: AnimatedSwitcher(
+                      duration: Anim.medium,
+                      transitionBuilder: (c, a) => ScaleTransition(
+                          scale: CurvedAnimation(
+                              parent: a, curve: Curves.easeOutBack),
+                          child: c),
+                      child: Icon(
+                        note.done
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
+                        key: ValueKey(note.done),
+                        color: color,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: TimeBar(note: note),
+                  ),
                 ),
-              ),
-            ),
-          Expanded(
-            child: InkWell(
-              onTap: onEdit,
-              borderRadius: BorderRadius.circular(8),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: TimeBar(note: note),
-              ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     ).animate().fadeIn(duration: Anim.medium).slideY(begin: 0.2);
   }

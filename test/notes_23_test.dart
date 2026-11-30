@@ -106,14 +106,15 @@ void main() {
     });
   });
 
-  test('las primeras líneas usan los 6 colores del tema, sin repetir', () {
+  test('las primeras líneas usan los colores del tema, sin repetir', () {
     final repo = _repo();
     for (final n in repo.notes.toList()) {
       if (n.isTemporal) repo.setSchedule(n.id);
     }
     final due = DateTime.now().toUtc().add(const Duration(days: 1));
     final colors = {
-      for (var i = 0; i < 6; i++) repo.createNote(dueAt: due).color
+      for (var i = 0; i < themeNoteColors.length; i++)
+        repo.createNote(dueAt: due).color
     };
     expect(colors, {for (final (_, c) in themeNoteColors) c});
     repo.dispose();

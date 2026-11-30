@@ -11,6 +11,7 @@ import '../data/reminders.dart';
 import '../models/note.dart';
 import 'anim.dart';
 import 'format.dart';
+import 'note_color_sheet.dart';
 import 'reminder_settings.dart';
 import 'smooth_scroll.dart';
 import 'theme.dart';
@@ -71,6 +72,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
   bool _oneDay = false;
   bool _allDay = true;
   bool _checkable = false;
+  int? _color;
 
   /// Avisos de esta tarea: null = los generales, vacío = ninguno.
   Set<int>? _alerts;
@@ -81,6 +83,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
     final n = widget.repo.byId(widget.noteId);
     _repeat = n?.repeat;
     _checkable = n?.checkable ?? false;
+    _color = n?.color;
     _alerts = n?.alerts;
     unawaited(Reminders.instance.loadPrefs().then((_) {
       if (mounted) setState(() {});
@@ -196,6 +199,9 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
     widget.repo.setRepeat(widget.noteId, _repeat);
     widget.repo.setCheckable(widget.noteId, _checkable);
     widget.repo.setAlerts(widget.noteId, _alerts);
+    if (_color != widget.repo.byId(widget.noteId)?.color) {
+      widget.repo.setColor(widget.noteId, _color);
+    }
     Reminders.instance.askPermission();
     Navigator.pop(context);
   }
@@ -250,8 +256,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
               end: _savedEnd,
             ),
             const SizedBox(height: 12),
-            // Como TickTick: pestaña Un día / Varios días, atajos grandes,
-            // calendario y debajo filas que solo se abren si hacen falta.
+            // Como TickTick: pestaña Un día / Varios días, calendario y debajo filas que solo se abren si hacen falta.
             _ModeSwitch(
               oneDay: _oneDay,
               onChanged: _setOneDay,
@@ -261,17 +266,7 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
               curve: Anim.curve,
               alignment: Alignment.topCenter,
               child: _oneDay
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 12, bottom: 10),
-                      child: _Presets(
-                        selected: _d(_end),
-                        onPick: (day) {
-                          setState(
-                              () => _month = DateTime(day.year, day.month));
-                          _pickDay(day);
-                        },
-                      ),
-                    )
+                  ? const SizedBox(width: double.infinity, height: 10)
                   : Padding(
                       padding: const EdgeInsets.only(top: 10, bottom: 8),
                       child: Row(
@@ -428,6 +423,26 @@ class _ScheduleSheetState extends State<_ScheduleSheet> {
                                 }),
                               ),
                           ],
+                        ),
+                ),
+                _OptionRow(
+                  icon: Icons.palette_outlined,
+                  title: tr('Color'),
+                  value: _color == null
+                      ? tr('Automático')
+                      : tr(themeNoteColors
+                          .firstWhere((c) => c.$2 == nearestThemeColor(_color!))
+                          .$1),
+                  open: _open == 'color',
+                  onTap: () => _toggle('color'),
+                  body: _open != 'color'
+                      ? null
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: NoteColorPicker(
+                            value: _color,
+                            onChanged: (c) => setState(() => _color = c),
+                          ),
                         ),
                 ),
                 _OptionRow(
@@ -1383,76 +1398,6 @@ class _MiniCalendarState extends State<_MiniCalendar> {
                       i),
                 ),
             ],
-          ),
-      ],
-    );
-  }
-}
-
-/// Atajos grandes con icono, como en TickTick: hoy, mañana, el finde y el
-/// lunes que viene. El que coincide con el día elegido se resalta.
-class _Presets extends StatelessWidget {
-  const _Presets({required this.selected, required this.onPick});
-  final DateTime selected;
-  final void Function(DateTime day) onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = Palette.of(context);
-    final now = DateTime.now();
-    DateTime plus(int d) => DateTime(now.year, now.month, now.day + d);
-    final presets = [
-      (Icons.wb_sunny_outlined, tr('Hoy'), plus(0)),
-      (Icons.wb_twilight_rounded, tr('Mañana'), plus(1)),
-      // Sábado que viene (hoy si ya es sábado).
-      (Icons.weekend_outlined, tr('Este finde'), plus((6 - now.weekday) % 7)),
-      (Icons.next_week_outlined, tr('Próx. semana'), plus(8 - now.weekday)),
-    ];
-    // Solo se resalta el primero que coincide (el domingo, mañana = lunes).
-    final on = presets.indexWhere((x) => x.$3 == selected);
-    return Row(
-      children: [
-        for (final (i, (icon, label, day)) in presets.indexed)
-          Expanded(
-            child: Bouncy(
-              pressedScale: 0.94,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(14),
-                onTap: () => onPick(day),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(children: [
-                    AnimatedScale(
-                      scale: i == on ? 1.08 : 1,
-                      duration: const Duration(milliseconds: 380),
-                      curve: Curves.easeOutBack,
-                      child: AnimatedContainer(
-                        duration: Anim.medium,
-                        curve: Anim.curve,
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: i == on ? p.accent : p.background,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(icon,
-                            size: 22, color: i == on ? p.onAccent : p.accent),
-                      ),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight:
-                                i == on ? FontWeight.w800 : FontWeight.w600)),
-                    Text('${diasIniciales[day.weekday - 1]} ${day.day}',
-                        style: TextStyle(fontSize: 11, color: p.secondary)),
-                  ]),
-                ),
-              ),
-            ),
           ),
       ],
     );

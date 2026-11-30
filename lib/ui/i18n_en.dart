@@ -1466,4 +1466,9 @@ const enStrings = <String, String>{
   'Fecha detectada: se pondrá como tarea':
       'Date detected: it will be saved as a task',
   'Hora': 'Time',
+  'Base': 'Base',
+  'Vivo': 'Bright',
+  'Intenso': 'Intense',
+  'Profundo': 'Deep',
+  'Pálido': 'Pale',
 };

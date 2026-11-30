@@ -66,11 +66,6 @@ List<Color> fuseForTheme(BuildContext context, List<Color> colors) {
   ];
 }
 
-/// Colores que se pueden elegir para una nota (y su mecha).
-/// Ordenados por tono. Los valores ya usados no se cambian (las notas
-/// guardan el ARGB), solo se añaden nuevos.
-/// Los 6 colores que se pueden poner a una nota temporal: salen del tema
-/// (el acento y tonos vecinos, más uno que contrasta), así combinan con él.
 List<(String, int)> get themeNoteColors {
   final t = themeSettings.theme;
   if (_paletteFor != t.id) {
@@ -83,183 +78,39 @@ List<(String, int)> get themeNoteColors {
 String? _paletteFor;
 List<(String, int)> _palette = const [];
 
-/// Los 6 colores de cada tema de serie, elegidos a mano para que combinen
-/// con él (los temas de los mods los calculan a partir de su acento).
-const _curatedNoteColors = <String, List<(String, int)>>{
-  'clasico': [
-    ('Mostaza', 0xFFD99A00),
-    ('Mandarina', 0xFFE8772E),
-    ('Tomate', 0xFFD9534F),
-    ('Oliva', 0xFF8A9A3B),
-    ('Tinta', 0xFF3D6FB6),
-    ('Ciruela', 0xFF8E5BA8),
-  ],
-  'oceano': [
-    ('Turquesa', 0xFF1F9E9E),
-    ('Marino', 0xFF1F5F99),
-    ('Cielo', 0xFF4DA3E0),
-    ('Coral', 0xFFE07A5F),
-    ('Arena', 0xFFC9A66B),
-    ('Alga', 0xFF3E8E6A),
-  ],
-  'atardecer': [
-    ('Teja', 0xFFD9553A),
-    ('Naranja', 0xFFF08A3E),
-    ('Ámbar', 0xFFE0A43A),
-    ('Rosa', 0xFFD86F8E),
-    ('Malva', 0xFF9B6BB0),
-    ('Crepúsculo', 0xFF5B6FB5),
-  ],
-  'bosque': [
-    ('Salvia', 0xFF3F7A3B),
-    ('Musgo', 0xFF6E8B3D),
-    ('Helecho', 0xFF2E8B6E),
-    ('Corteza', 0xFF8B5E3C),
-    ('Baya', 0xFFB4495C),
-    ('Lago', 0xFF3F7A9E),
-  ],
-  'galaxia': [
-    ('Lavanda', 0xFF8E72D6),
-    ('Morado', 0xFF6A4FB3),
-    ('Índigo', 0xFF4A5BD4),
-    ('Nebulosa', 0xFFC060B8),
-    ('Estrella', 0xFFE07AA8),
-    ('Cometa', 0xFF3FA7C9),
-  ],
-  'cereza': [
-    ('Cereza', 0xFFD6336C),
-    ('Frambuesa', 0xFFB5245A),
-    ('Chicle', 0xFFE86FA0),
-    ('Melocotón', 0xFFEE8A68),
-    ('Pistacho', 0xFF7FAF5A),
-    ('Lila', 0xFFA07CC9),
-  ],
-  'medianoche': [
-    ('Eléctrico', 0xFF2F6FED),
-    ('Cian', 0xFF22A6C9),
-    ('Índigo', 0xFF5B5BD6),
-    ('Violeta', 0xFF8A5CD6),
-    ('Menta', 0xFF2DB38A),
-    ('Ámbar', 0xFFE0A030),
-  ],
-  'cafe': [
-    ('Tostado', 0xFF9C6644),
-    ('Caramelo', 0xFFC9853F),
-    ('Canela', 0xFFB5603A),
-    ('Avellana', 0xFFA88B5A),
-    ('Oliva', 0xFF7A8040),
-    ('Mora', 0xFF7A4A5E),
-  ],
-  'grafito': [
-    ('Carbón', 0xFF4B4F57),
-    ('Acero', 0xFF6C737D),
-    ('Plata', 0xFF8C939C),
-    ('Niebla', 0xFFA9AEB5),
-    ('Pizarra', 0xFF5E6B80),
-    ('Humo', 0xFF7D7570),
-  ],
-  'aurora': [
-    ('Boreal', 0xFF0E9F8E),
-    ('Cian', 0xFF22B8CF),
-    ('Esmeralda', 0xFF2FB46E),
-    ('Lima', 0xFF9CCB3A),
-    ('Violeta', 0xFF7B61C9),
-    ('Azul', 0xFF3B7DD8),
-  ],
-  'sepia': [
-    ('Sepia', 0xFF9A5B2E),
-    ('Ocre', 0xFFC08A3E),
-    ('Tinta', 0xFF4F5A78),
-    ('Lacre', 0xFFA63D32),
-    ('Oliva', 0xFF7A7A3A),
-    ('Ciruela', 0xFF7A4A6A),
-  ],
-  'nordico': [
-    ('Fiordo', 0xFF4C6A92),
-    ('Escarcha', 0xFF5E9DB3),
-    ('Liquen', 0xFF8FB573),
-    ('Abeto', 0xFF6E8C7A),
-    ('Arándano', 0xFFB4637A),
-    ('Ámbar', 0xFFD0A060),
-  ],
-  'neon': [
-    ('Magenta', 0xFFD6338C),
-    ('Cian', 0xFF1FB5D6),
-    ('Lima', 0xFF8BC34A),
-    ('Violeta', 0xFF8E44E0),
-    ('Naranja', 0xFFF0782E),
-    ('Amarillo', 0xFFE5C02A),
-  ],
-  'matcha': [
-    ('Matcha', 0xFF5E8C3A),
-    ('Té verde', 0xFF8AA650),
-    ('Bambú', 0xFF3E8E5E),
-    ('Sésamo', 0xFFB89A6A),
-    ('Sakura', 0xFFD98AA0),
-    ('Azuki', 0xFF9C4A50),
-  ],
-  'rubi': [
-    ('Rubí', 0xFFA3263F),
-    ('Granate', 0xFF7E1F35),
-    ('Rosa', 0xFFE8607E),
-    ('Perla', 0xFF8A8F99),
-    ('Oro', 0xFFC49A3A),
-    ('Zafiro', 0xFF3A5A9C),
-  ],
-  'miel': [
-    ('Miel', 0xFFB7791F),
-    ('Ámbar', 0xFFE0A030),
-    ('Naranja', 0xFFD9772E),
-    ('Polen', 0xFFC9B03A),
-    ('Cera', 0xFF9C7A4A),
-    ('Lavanda', 0xFF8C7AB8),
-  ],
-  'glaciar': [
-    ('Glaciar', 0xFF2B6CB0),
-    ('Hielo', 0xFF4DA3D9),
-    ('Aguamarina', 0xFF2FA8A0),
-    ('Pizarra', 0xFF5A6B82),
-    ('Aurora', 0xFF7A6FD0),
-    ('Coral', 0xFFE07A6A),
-  ],
-  'pizarra': [
-    ('Naranja', 0xFFD9622B),
-    ('Brasa', 0xFFE8913A),
-    ('Carbón', 0xFF4A4F57),
-    ('Acero', 0xFF6C7A89),
-    ('Óxido', 0xFFA04A2E),
-    ('Azul', 0xFF3D6FA0),
-  ],
-};
+/// Los 9 tonos que se pueden poner a una nota temporal: todos salen del
+/// color del tema (en el océano, azules; en el café, marrones).
+/// (giro de tono, saturación relativa, luz) y su nombre.
+const _shades = [
+  ('Base', 0.0, 1.0, 0.46),
+  ('Claro', 0.0, 0.9, 0.62),
+  ('Oscuro', 0.0, 1.0, 0.32),
+  ('Vivo', 6.0, 1.2, 0.54),
+  ('Intenso', -6.0, 1.1, 0.40),
+  ('Suave', 0.0, 0.45, 0.52),
+  ('Profundo', -4.0, 0.9, 0.22),
+  ('Pálido', 4.0, 0.6, 0.74),
+  ('Tostado', -10.0, 0.65, 0.36),
+];
 
-List<(String, int)> noteColorsFor(AppTheme t) {
-  final curated = _curatedNoteColors[t.id];
-  if (curated != null) return curated;
-  final a = HSLColor.fromColor(t.light.accent);
-  // Tema gris (Grafito): una gama propia de tonos sobrios.
-  final grey = a.saturation < 0.15;
-  final base = grey ? 210.0 : a.hue;
-  const offsets = [0.0, 32.0, -32.0, 64.0, 180.0, 212.0];
-  const light = [0.50, 0.56, 0.46, 0.58, 0.52, 0.47];
-  final used = <String>{};
-  return [
-    for (var i = 0; i < 6; i++)
-      () {
-        var h = (base + offsets[i]) % 360;
-        if (h < 0) h += 360;
-        final c =
-            HSLColor.fromAHSL(1, h, grey ? 0.30 + i * 0.06 : 0.68, light[i])
-                .toColor();
-        var name = colorName(h);
-        // Dos tonos con el mismo nombre: claro / oscuro.
-        if (!used.add(name))
-          name = '$name ${light[i] < 0.5 ? 'oscuro' : 'claro'}';
-        return (name, c.toARGB32());
-      }(),
-  ];
+/// Tono [i] de [accent]; en oscuro un poco más claro para que se vea.
+Color themeShade(Color accent, int i, {bool dark = false}) {
+  final a = HSLColor.fromColor(accent);
+  final (_, dh, ds, l) = _shades[i % _shades.length];
+  return HSLColor.fromAHSL(
+    1,
+    (a.hue + dh) % 360,
+    (a.saturation * ds).clamp(0.12, 0.85),
+    (l + (dark ? 0.04 : 0)).clamp(0.2, 0.78),
+  ).toColor();
 }
 
-/// Color con que se ve una nota: el suyo ajustado a los 6 del tema puesto
+List<(String, int)> noteColorsFor(AppTheme t) => [
+      for (var i = 0; i < _shades.length; i++)
+        (_shades[i].$1, themeShade(t.light.accent, i).toARGB32()),
+    ];
+
+/// Color con que se ve una nota: el suyo ajustado a los 9 del tema puesto
 /// (al cambiar de tema, las notas cambian con él).
 Color themedNoteColor(int argb) => Color(nearestThemeColor(argb));
 
@@ -299,7 +150,7 @@ int nearestThemeColor(int argb) {
       .reduce((x, y) => d(x, argb) <= d(y, argb) ? x : y);
 }
 
-/// Todos los nombres de color que entiende la IA (se ajustan a los 6 del
+/// Todos los nombres de color que entiende la IA (se ajustan a los 9 del
 /// tema al aplicarlos).
 const noteColors = <(String, int)>[
   ('Granate', 0xFF9F1D35),

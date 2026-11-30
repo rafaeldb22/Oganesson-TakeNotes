@@ -18,34 +18,16 @@ String hm(int h, int m) => '$h:${m.toString().padLeft(2, '0')}';
 Color calendarColor(BuildContext context, Note n) {
   if (n.done) return Palette.secondary(context);
   // Solo tonos del tema (en el café, marrones): el color elegido o, si no
-  // tiene, la nota decide cuál de los 6; así se distinguen sin desentonar.
+  // tiene, la nota decide cuál de los 9; así se distinguen sin desentonar.
   final colors = themeNoteColors;
-  var i = n.id.hashCode.abs() % _shades.length;
+  var i = n.id.hashCode.abs() % colors.length;
   if (n.color != null) {
-    final near = nearestThemeColor(n.color!);
-    final k = colors.indexWhere((c) => c.$2 == near);
-    if (k >= 0) i = k % _shades.length;
+    final k = colors.indexWhere((c) => c.$2 == nearestThemeColor(n.color!));
+    if (k >= 0) i = k;
   }
-  final a = HSLColor.fromColor(Palette.accent(context));
-  final (dh, ds, l) = _shades[i];
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  return HSLColor.fromAHSL(
-    1,
-    (a.hue + dh) % 360,
-    (a.saturation * ds).clamp(0.12, 0.85),
-    (l + (dark ? 0.04 : 0)).clamp(0.2, 0.75),
-  ).toColor();
+  return themeShade(Palette.accent(context), i,
+      dark: Theme.of(context).brightness == Brightness.dark);
 }
-
-/// Variaciones alrededor del acento: (giro de tono, saturación, luz).
-const _shades = [
-  (0.0, 1.0, 0.46),
-  (14.0, 0.85, 0.56),
-  (-14.0, 0.9, 0.36),
-  (26.0, 0.7, 0.48),
-  (-24.0, 0.75, 0.60),
-  (8.0, 0.6, 0.30),
-];
 
 /// Texto legible encima de [fill] (pintado sobre la tarjeta).
 Color textOn(BuildContext context, Color fill) =>

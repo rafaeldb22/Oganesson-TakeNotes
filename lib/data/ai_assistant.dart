@@ -3170,7 +3170,7 @@ Menú ⋯ (por grupos)
 - Vault (notas protegidas; se abre con contraseña o PIN, elegible en Ajustes; cambiar PIN o contraseña con un código al correo; la IA nunca lo ve) y Bloquear Vault.
 - Amigos (compartir por @nombre), Mods de la comunidad (archivos .ogmod con temas, plantillas, fuentes y acciones de IA) y Widgets de escritorio (PC: tareas, calendario o nota fijada; se quedan en el escritorio).
 - Teclas rápidas, Salir, Cerrar sesión.
-Ajustes (engranaje): Tema y colores (18 temas, claro/oscuro; cada tema tiene sus 6 colores para las notas), idioma, exportar e importar copia, importar calendario .ics, sincronizar, Google Calendar, Tu cuenta (foto de perfil, @nombre una vez al día, contraseñas y opciones del Vault), avisos, actualizaciones.
+Ajustes (engranaje): Tema y colores (18 temas, claro/oscuro; cada tema tiene 9 tonos de su color para las notas), idioma, exportar e importar copia, importar calendario .ics, sincronizar, Google Calendar, Tu cuenta (foto de perfil, @nombre una vez al día, contraseñas y opciones del Vault), avisos, actualizaciones.
 Carpetas: clic derecho en una carpeta → Nueva nota aquí, Nueva subcarpeta, Editar, Mover a…, Sacar de…; las carpetas se arrastran como las notas (borde de arriba/abajo de otra para ordenar, en medio para meterla dentro).
 Atajos: Ctrl+N nueva, Ctrl+K comandos, Ctrl+J asistente, Ctrl+F buscar, Ctrl+Tab y Ctrl+↑/↓ cambiar de nota, Ctrl+W cerrar, Ctrl+Q ocultar el panel, Ctrl+H inicio, Alt+←/→ o botones laterales del ratón atrás/adelante, Ctrl+Alt+N nota rápida, Ctrl+Alt+O abrir la app, Ctrl+/ lista de atajos.
 Compartir: clic derecho → Compartir, por @nombre (lectura o edición).

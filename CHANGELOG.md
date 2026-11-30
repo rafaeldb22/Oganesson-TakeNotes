@@ -2,6 +2,20 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [4.2.2] — 2026-11-30
+
+### Changed
+- **Nine note colours from your theme**: timed notes now pick from 9 shades of the theme colour
+  (blues in a blue theme, browns in Coffee) instead of 6 mixed colours. Notes with an old colour
+  take the closest shade.
+- **Colour in the Dates sheet**: a new *Colour* row to change the note's colour while setting its
+  dates. The big shortcuts (Today, Tomorrow, Weekend, Next week) are gone.
+- The title wave keeps moving while Oganesson is on screen, even when another window has the focus.
+
+### Fixed
+- In an open note, the hover highlight of the time card now covers the whole card, and clicking
+  anywhere on it opens the dates.
+
 ## [4.2.1] — 2026-11-30
 
 ### Changed

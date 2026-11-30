@@ -21,8 +21,9 @@ class WaveTitle extends StatefulWidget {
 class _WaveTitleState extends State<WaveTitle> {
   // Siempre en movimiento, pero a 20 fotogramas por segundo y no a 60: en
   // una ola lenta no se nota y cada fotograma repinta la ventana entera.
-  // Se para con la app en segundo plano (otra ventana delante, minimizada,
-  // en la bandeja) o tapada (TickerMode).
+  // Sigue aunque la ventana no tenga el foco (inactive: se ve, pero hay otra
+  // ventana activa); solo se para minimizada, en la bandeja o tapada por
+  // otra pantalla de la app (TickerMode).
   static const _frame = Duration(milliseconds: 50);
   static const _cycle = 4.0; // segundos por ola
   final _t = ValueNotifier<double>(0);
@@ -34,7 +35,8 @@ class _WaveTitleState extends State<WaveTitle> {
   void initState() {
     super.initState();
     _life = AppLifecycleListener(onStateChange: (s) {
-      _visible = s == AppLifecycleState.resumed;
+      _visible = s == AppLifecycleState.resumed ||
+          s == AppLifecycleState.inactive;
       _sync();
     });
   }
