@@ -27,9 +27,8 @@ Color noteShade(Note n, Color accent, {required bool dark}) {
   final colors = themeNoteColors;
   // Los eventos con el mismo título (las clases de una asignatura) comparten
   // tono aunque no tengan color elegido.
-  final seed = n.isCalendarEvent
-      ? n.title.trim().toLowerCase().hashCode
-      : n.id.hashCode;
+  final seed =
+      n.isCalendarEvent ? n.title.trim().toLowerCase().hashCode : n.id.hashCode;
   var i = seed.abs() % colors.length;
   if (n.color != null) {
     final k = colors.indexWhere((c) => c.$2 == nearestThemeColor(n.color!));
@@ -535,21 +534,46 @@ class _TimeGridState extends State<TimeGrid> {
                     onToggleDone: () => widget.onToggleDone(s.note.id),
                   ),
                 ),
+            // La línea de "ahora": sale de la hora (a la izquierda), tenue
+            // sobre los días anteriores y casi transparente encima de lo que
+            // hay a esa hora, para que se lea bien. Sin círculo.
             if (todayCol >= 0)
               Positioned(
-                top: y(nowMin) - 5,
-                left: _gutter + todayCol * colW - 5,
-                width: colW + 5,
+                top: y(nowMin) - 1,
+                left: _gutter - 12,
+                width: 12 + (todayCol + 1) * colW,
+                height: 2,
                 child: IgnorePointer(
-                  child: Row(children: [
-                    Container(
-                      width: 10,
-                      height: 10,
-                      decoration:
-                          BoxDecoration(color: nowC, shape: BoxShape.circle),
+                  child: CustomPaint(
+                    painter: _NowLinePainter(
+                      color: nowC,
+                      // Del inicio de la línea al día de hoy, tenue.
+                      faintUntil: 12 + todayCol * colW,
+                      // Lo que hay a esta hora hoy, en x desde la línea.
+                      under: [
+                        for (final b in layoutDay(
+                                inRange
+                                    .where(
+                                        (n) => activeOnDay(n, days[todayCol]))
+                                    .toList(),
+                                days[todayCol])
+                            .timed)
+                          if (b.start <= nowMin && nowMin < b.end)
+                            (
+                              12 +
+                                  todayCol * colW +
+                                  2 +
+                                  (colW - 6) * b.col / b.cols,
+                              12 +
+                                  todayCol * colW +
+                                  2 +
+                                  (colW - 6) * b.col / b.cols +
+                                  (colW - 6) / b.cols -
+                                  2,
+                            ),
+                      ],
                     ),
-                    Expanded(child: Container(height: 2, color: nowC)),
-                  ]),
+                  ),
                 ),
               ),
             // La hora de ahora en la columna de las horas.
@@ -564,6 +588,8 @@ class _TimeGridState extends State<TimeGrid> {
                   // en una línea (antes saltaba a la siguiente).
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
+                    // Pegada a la derecha: la línea sale justo de ella.
+                    alignment: Alignment.centerRight,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(
@@ -585,6 +611,47 @@ class _TimeGridState extends State<TimeGrid> {
       ),
     );
   }
+}
+
+/// Pinta la línea de "ahora" de 2 px: tenue hasta [faintUntil] (días
+/// anteriores de la semana), intensa en el día de hoy y casi transparente en
+/// los tramos [under] (encima de una tarea o evento, para no taparlo).
+class _NowLinePainter extends CustomPainter {
+  const _NowLinePainter(
+      {required this.color, required this.faintUntil, required this.under});
+  final Color color;
+  final double faintUntil;
+  final List<(double, double)> under;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final h = size.height;
+    void seg(double a, double b, double alpha) {
+      if (b <= a) return;
+      canvas.drawRect(Rect.fromLTRB(a, 0, b, h),
+          Paint()..color = color.withValues(alpha: color.a * alpha));
+    }
+
+    // El trozo bajo la etiqueta de la hora, siempre intenso (la une).
+    seg(0, 12, 1);
+    seg(12, faintUntil, 0.3);
+    final cuts = under.toList()..sort((x, y) => x.$1.compareTo(y.$1));
+    var x = faintUntil;
+    for (final (a, b) in cuts) {
+      seg(x, a.clamp(x, size.width), 1);
+      seg(a.clamp(x, size.width), b.clamp(x, size.width), 0.28);
+      if (b > x) x = b;
+    }
+    seg(x, size.width, 1);
+  }
+
+  @override
+  bool shouldRepaint(_NowLinePainter o) =>
+      o.color != color ||
+      o.faintUntil != faintUntil ||
+      o.under.length != under.length ||
+      [for (var i = 0; i < under.length; i++) under[i] != o.under[i]]
+          .any((d) => d);
 }
 
 /// La línea de "ahora": el acento del tema, intenso, para que destaque.

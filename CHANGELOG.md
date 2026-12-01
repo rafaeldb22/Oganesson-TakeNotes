@@ -2,6 +2,13 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.3.1] — 2026-12-01
+
+### Changed
+- **The current-time line in the calendar** no longer has a dot, starts right from the time label
+  in the hours column (they look joined), and turns almost transparent where it crosses a task or
+  event so it no longer hides it. In Week view it is faint across the days before today.
+
 ## [5.3.0] — 2026-12-01
 
 ### Added
