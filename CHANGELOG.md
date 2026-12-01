@@ -2,6 +2,24 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.4.0] — 2026-12-01
+
+### Added
+- **Eighteen new startup animations, one for each theme**, each with its own scene instead of an
+  effect behind the same stroke: a gold pen with sparks and a shine (Classic), the logo rising out of
+  the water with its reflection (Ocean), a sunset behind a backlit logo (Sunset), a vine that sprouts
+  leaves (Forest), stars spiralling into the logo (Galaxy), petals and a blooming logo (Cherry),
+  moonlight revealing the logo through fog (Midnight), latte art in a cup (Coffee), a pencil sketch
+  inked over (Graphite), waving aurora curtains (Aurora), an old film countdown with grain (Sepia),
+  snow with frost glints (Nordic), a neon tube on a brick wall (Neon), an ensō brush circle and a red
+  seal on rice paper (Matcha), facets assembling a gem (Ruby), a honeycomb and a drop of honey
+  (Honey), an ice block that cracks and shatters (Glacier) and chalk on a blackboard (Slate).
+
+### Changed
+- **Lighter on the phone**: note rows no longer clip their rounded corners (the touch ripple is
+  limited by the row instead), and the Android APK only carries ARM code (every phone), so it is much
+  smaller and in-app updates download faster.
+
 ## [5.3.1] — 2026-12-01
 
 ### Changed

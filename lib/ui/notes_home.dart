@@ -2568,126 +2568,132 @@ class _NoteTileState extends State<_NoteTile> {
             duration: Anim.medium,
             curve: Anim.curve,
             margin: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: InkWell(
-              // El fondo ya cambia con _hover: sin capa gris del InkWell.
-              hoverColor: Colors.transparent,
+            // Sin recortar la fila (era una capa de recorte por nota al
+            // desplazar): el Material limita la onda del toque a sus esquinas.
+            child: Material(
+              type: MaterialType.transparency,
               borderRadius: BorderRadius.circular(10),
-              onTap: widget.onTap,
-              // En Android la pulsación larga arrastra la nota (si se suelta
-              // sin moverla, abre las opciones).
-              onLongPress: _touchDrag ? null : () => widget.onOptions(null),
-              onSecondaryTapUp: (d) => widget.onOptions(d.globalPosition),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                child: Row(
-                  children: [
-                    // Casilla de la selección múltiple.
-                    AnimatedSize(
-                      duration: Anim.medium,
-                      curve: Anim.curve,
-                      child: widget.selecting
-                          ? Padding(
-                              padding: const EdgeInsets.only(right: 10),
-                              child: AnimatedSwitcher(
-                                duration: Anim.fast,
-                                transitionBuilder: (c, a) =>
-                                    ScaleTransition(scale: a, child: c),
-                                child: Icon(
-                                  widget.checked
-                                      ? Icons.check_circle_rounded
-                                      : Icons.radio_button_unchecked_rounded,
-                                  key: ValueKey(widget.checked),
-                                  size: 22,
-                                  color: widget.checked
-                                      ? Palette.accent(context)
-                                      : Palette.secondary(context),
+              child: InkWell(
+                // El fondo ya cambia con _hover: sin capa gris del InkWell.
+                hoverColor: Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                onTap: widget.onTap,
+                // En Android la pulsación larga arrastra la nota (si se suelta
+                // sin moverla, abre las opciones).
+                onLongPress: _touchDrag ? null : () => widget.onOptions(null),
+                onSecondaryTapUp: (d) => widget.onOptions(d.globalPosition),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  child: Row(
+                    children: [
+                      // Casilla de la selección múltiple.
+                      AnimatedSize(
+                        duration: Anim.medium,
+                        curve: Anim.curve,
+                        child: widget.selecting
+                            ? Padding(
+                                padding: const EdgeInsets.only(right: 10),
+                                child: AnimatedSwitcher(
+                                  duration: Anim.fast,
+                                  transitionBuilder: (c, a) =>
+                                      ScaleTransition(scale: a, child: c),
+                                  child: Icon(
+                                    widget.checked
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    key: ValueKey(widget.checked),
+                                    size: 22,
+                                    color: widget.checked
+                                        ? Palette.accent(context)
+                                        : Palette.secondary(context),
+                                  ),
                                 ),
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            n.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              Text(fechaCorta(n.updatedAt),
-                                  style: const TextStyle(fontSize: 14)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  n.snippet,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                      fontSize: 14,
-                                      color: Palette.secondary(context)),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (n.isTemporal) ...[
-                            const SizedBox(height: 7),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              n.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 3),
                             Row(
                               children: [
-                                Icon(Icons.alarm,
-                                    size: 13, color: urgencyColor(context, n)),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                    child: TimeBar(note: n, compact: true)),
+                                Text(fechaCorta(n.updatedAt),
+                                    style: const TextStyle(fontSize: 14)),
                                 const SizedBox(width: 8),
-                                Text(tiempoNota(n),
+                                Expanded(
+                                  child: Text(
+                                    n.snippet,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: urgencyColor(context, n))),
+                                        fontSize: 14,
+                                        color: Palette.secondary(context)),
+                                  ),
+                                ),
                               ],
                             ),
+                            if (n.isTemporal) ...[
+                              const SizedBox(height: 7),
+                              Row(
+                                children: [
+                                  Icon(Icons.alarm,
+                                      size: 13,
+                                      color: urgencyColor(context, n)),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                      child: TimeBar(note: n, compact: true)),
+                                  const SizedBox(width: 8),
+                                  Text(tiempoNota(n),
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: urgencyColor(context, n))),
+                                ],
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
-                    ),
-                    // Miniatura de la primera imagen (como en Notas de iPhone).
-                    if (NoteImages.firstPathIn(n.rich) case final path?)
-                      NoteThumb(path: path),
-                    if (widget.shared)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: Tooltip(
-                          message: tr('Nota compartida'),
-                          child: Icon(Icons.group_outlined,
-                              size: 16, color: Palette.secondary(context)),
                         ),
                       ),
-                    AnimatedSwitcher(
-                      duration: Anim.medium,
-                      transitionBuilder: (c, a) =>
-                          ScaleTransition(scale: a, child: c),
-                      child: n.pinned
-                          ? Padding(
-                              key: const ValueKey('pin'),
-                              padding: const EdgeInsets.only(left: 8),
-                              child: Icon(Icons.push_pin,
-                                  size: 16, color: Palette.accent(context)),
-                            )
-                          : const SizedBox(key: ValueKey('nopin')),
-                    ),
-                  ],
+                      // Miniatura de la primera imagen (como en Notas de iPhone).
+                      if (NoteImages.firstPathIn(n.rich) case final path?)
+                        NoteThumb(path: path),
+                      if (widget.shared)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Tooltip(
+                            message: tr('Nota compartida'),
+                            child: Icon(Icons.group_outlined,
+                                size: 16, color: Palette.secondary(context)),
+                          ),
+                        ),
+                      AnimatedSwitcher(
+                        duration: Anim.medium,
+                        transitionBuilder: (c, a) =>
+                            ScaleTransition(scale: a, child: c),
+                        child: n.pinned
+                            ? Padding(
+                                key: const ValueKey('pin'),
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Icon(Icons.push_pin,
+                                    size: 16, color: Palette.accent(context)),
+                              )
+                            : const SizedBox(key: ValueKey('nopin')),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

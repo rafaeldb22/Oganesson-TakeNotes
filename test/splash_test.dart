@@ -5,6 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:notas/ui/logo.dart';
+import 'package:notas/ui/splash_fx.dart';
+import 'package:notas/ui/theme.dart';
+
+bool _isSplash(Widget w) => w is CustomPaint && w.painter is ThemedSplashPainter;
 
 void main() {
   testWidgets('animación de inicio: se dibuja y deja ver la app',
@@ -18,13 +22,10 @@ void main() {
         ),
       ),
     ));
-    // A mitad: el logo se está dibujando por encima.
+    // A mitad: la escena se está dibujando por encima.
     await tester.pump(const Duration(milliseconds: 700));
     expect(tester.takeException(), isNull);
-    expect(
-        find.byWidgetPredicate(
-            (w) => w is CustomPaint && w.painter is LogoStrokePainter),
-        findsOneWidget);
+    expect(find.byWidgetPredicate(_isSplash), findsOneWidget);
 
     final out = Platform.environment['SPLASH_PREVIEW'];
     if (out != null) {
@@ -47,9 +48,29 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('APP'), findsOneWidget);
-    expect(
-        find.byWidgetPredicate(
-            (w) => w is CustomPaint && w.painter is LogoStrokePainter),
-        findsNothing);
+    expect(find.byWidgetPredicate(_isSplash), findsNothing);
   });
+
+  // Cada tema tiene su propia escena: todas se pintan sin errores de
+  // principio a fin.
+  for (final theme in appThemes) {
+    testWidgets('inicio del tema ${theme.id}', (tester) async {
+      for (final t in [0.0, 0.2, 0.4, 0.5, 0.6, 0.8, 1.0]) {
+        await tester.pumpWidget(Directionality(
+          textDirection: TextDirection.ltr,
+          child: CustomPaint(
+            size: const Size(400, 700),
+            painter: ThemedSplashPainter(
+              id: theme.id,
+              accent: theme.dark.accent,
+              base: theme.dark.background,
+              t: t,
+              side: 168,
+            ),
+          ),
+        ));
+        expect(tester.takeException(), isNull, reason: '${theme.id} t=$t');
+      }
+    });
+  }
 }

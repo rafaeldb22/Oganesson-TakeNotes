@@ -44,9 +44,11 @@ jobs:
       - name: Build APK
         # A second try: a network blip in Gradle or a native download must not
         # block the whole release.
+        # Only ARM (every phone): x86_64 is for emulators and made the APK much
+        # bigger, so downloads and in-app updates were slower.
         run: |
-          flutter build apk --release --build-number=${{ github.run_number }} ||
-            flutter build apk --release --build-number=${{ github.run_number }}
+          flutter build apk --release --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }} ||
+            flutter build apk --release --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }}
 
       - run: cp build/app/outputs/flutter-apk/app-release.apk Oganesson.apk
 
