@@ -247,11 +247,21 @@ class Note {
 
   /// Las imágenes ocupan un carácter U+FFFC en el texto plano: no cuentan
   /// para el título ni para la vista previa.
-  List<String> get _lines => content
-      .split('\n')
-      .map((l) => l.replaceAll('\uFFFC', '').trim())
-      .where((l) => l.isNotEmpty)
-      .toList();
+  // Las líneas se calculan una vez por texto (la lista las pide en cada
+  // fila que entra en pantalla; con notas largas trocearlas era lento).
+  String? _linesOf;
+  List<String> _linesMemo = const [];
+  List<String> get _lines {
+    if (!identical(_linesOf, content)) {
+      _linesOf = content;
+      _linesMemo = content
+          .split('\n')
+          .map((l) => l.replaceAll('\uFFFC', '').trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+    }
+    return _linesMemo;
+  }
 
   /// Primera línea con texto = título (como en Notas de iPhone).
   String get title {
@@ -272,6 +282,20 @@ class Note {
   String get preview {
     final l = _lines;
     return l.length < 2 ? '' : l.sublist(1).join(' ');
+  }
+
+  /// La vista previa corta para las listas (una línea): preparar el texto
+  /// entero de una nota larga en cada fila hacía ir lento el desplazamiento.
+  String get snippet {
+    final l = _lines;
+    if (l.length < 2) return '';
+    final b = StringBuffer();
+    for (var i = 1; i < l.length && b.length < 200; i++) {
+      if (b.isNotEmpty) b.write(' ');
+      b.write(l[i]);
+    }
+    final s = b.toString();
+    return s.length > 200 ? s.substring(0, 200) : s;
   }
 
   /// ¿Tiene texto además del título?

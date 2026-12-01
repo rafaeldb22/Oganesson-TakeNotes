@@ -104,6 +104,26 @@ class _CalendarViewState extends State<CalendarView> {
 
   /// Día elegido (el del panel del día).
   DateTime _selected = _day(DateTime.now());
+
+  /// Al deslizar el panel del día: hacia dónde va (para la animación) y si
+  /// el mes de arriba está siguiendo al día (no debe cambiar el elegido).
+  int _dayDir = 0;
+  bool _followDay = false;
+
+  /// Día anterior o siguiente en el panel; si cambia de mes, el mes le sigue.
+  void _stepDay(int delta) {
+    final d = _plusDays(_selected, delta);
+    setState(() {
+      _dayDir = delta;
+      _selected = d;
+    });
+    final page = _pageOf(d);
+    if (_mode == CalendarMode.month && page != _page) {
+      _followDay = true;
+      _goTo(page);
+    }
+  }
+
   late PageController _pages = PageController(initialPage: _pageOf(_selected));
   late int _page = _pages.initialPage;
   late int _version = widget.repo.version;
@@ -349,6 +369,10 @@ class _CalendarViewState extends State<CalendarView> {
         itemCount: _count,
         onPageChanged: (p) => setState(() {
           _page = p;
+          if (_followDay) {
+            _followDay = false;
+            return;
+          }
           // En el mes, el día elegido pasa a ese mes (hoy si es el actual).
           if (_mode == CalendarMode.month) {
             final d = _dateOf(p);
@@ -399,6 +423,37 @@ class _CalendarViewState extends State<CalendarView> {
       for (final n in notes)
         if (activeOnDay(n, _selected)) n
     ];
+    // Deslizar con el dedo a los lados pasa al día anterior o siguiente.
+    return GestureDetector(
+      onHorizontalDragEnd: (d) {
+        final v = d.primaryVelocity ?? 0;
+        if (v.abs() > 250) _stepDay(v < 0 ? 1 : -1);
+      },
+      child: AnimatedSwitcher(
+        duration: Anim.medium,
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        layoutBuilder: (current, previous) => Stack(
+          fit: StackFit.expand,
+          children: [...previous, if (current != null) current],
+        ),
+        transitionBuilder: (child, a) => FadeTransition(
+          opacity: a,
+          child: SlideTransition(
+            position: Tween(begin: Offset(0.18 * _dayDir, 0), end: Offset.zero)
+                .animate(a),
+            child: child,
+          ),
+        ),
+        child: KeyedSubtree(
+          key: ValueKey(_selected),
+          child: _dayColumn(dayNotes),
+        ),
+      ),
+    );
+  }
+
+  Widget _dayColumn(List<Note> dayNotes) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

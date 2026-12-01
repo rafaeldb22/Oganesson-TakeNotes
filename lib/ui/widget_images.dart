@@ -366,7 +366,7 @@ class PinnedWidgetImage extends StatelessWidget {
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700)),
                               if (n.hasPreview)
-                                Text(n.preview,
+                                Text(n.snippet,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(

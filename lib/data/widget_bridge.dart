@@ -49,7 +49,7 @@ class WidgetBridge {
           'ultima_preview',
           latest == null
               ? tr('Toca «Nueva nota» para escribir')
-              : (!latest.hasPreview ? '' : latest.preview));
+              : (!latest.hasPreview ? '' : latest.snippet));
       await HomeWidget.saveWidgetData<String>(
           'total', trn(real.length, '{0} nota', '{0} notas'));
       final t = themeSettings.theme;
@@ -117,7 +117,7 @@ class WidgetBridge {
       for (final n in calendar)
         '${n.id}${n.title}${n.dueAt}${n.remindAt}${n.color}',
       // Sin updatedAt: cambia en cada tecla y el widget no lo muestra.
-      for (final n in listNotes) '${n.id}${n.title}${n.preview}${n.color}',
+      for (final n in listNotes) '${n.id}${n.title}${n.snippet}${n.color}',
     ].join('|');
     if (sig == _lastImagesSig) return;
     _lastImagesSig = sig;

@@ -289,7 +289,7 @@ class _LinkPickerState extends State<_LinkPicker> {
                               maxLines: 1, overflow: TextOverflow.ellipsis),
                           subtitle: !n.hasPreview
                               ? null
-                              : Text(n.preview,
+                              : Text(n.snippet,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: p.secondary)),

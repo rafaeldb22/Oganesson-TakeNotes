@@ -213,7 +213,7 @@ class _VaultScreenState extends State<VaultScreen> {
                           const SizedBox(height: 3),
                           Text(
                             '${fechaCorta(n.updatedAt)}  '
-                            '${n.hasPreview ? n.preview : ''}',
+                            '${n.hasPreview ? n.snippet : ''}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: p.secondary, fontSize: 13),

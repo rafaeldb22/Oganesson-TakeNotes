@@ -2289,12 +2289,14 @@ class _NotesHomeState extends State<NotesHome> {
       for (final (i, row) in _tileRows(context, notes, wide, nextIndex).indexed)
         KeyedSubtree(
           key: ValueKey('seccion-$title-${notes[i].id}'),
-          child: ClipRRect(
+          // Fondo con esquinas (sin recortar cada fila: más ligero).
+          child: Material(
+            color: Palette.card(context),
             borderRadius: BorderRadius.vertical(
               top: Radius.circular(i == 0 ? 12 : 0),
               bottom: Radius.circular(i == notes.length - 1 ? 12 : 0),
             ),
-            child: Material(color: Palette.card(context), child: row),
+            child: row,
           ),
         ),
     ];
@@ -2629,7 +2631,7 @@ class _NoteTileState extends State<_NoteTile> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  n.preview,
+                                  n.snippet,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(

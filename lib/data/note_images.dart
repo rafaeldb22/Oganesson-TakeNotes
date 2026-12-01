@@ -111,11 +111,19 @@ class NoteImages extends ChangeNotifier {
   /// Ruta de la primera imagen de una nota (para su miniatura en la lista).
   static String? firstPathIn(String? rich) {
     if (rich == null) return null;
+    // Cada fila de la lista lo pide al entrar en pantalla; con pizarras el
+    // texto con formato es enorme y recorrerlo cada vez se notaba.
+    final hit = _firstMemo[rich];
+    if (hit != null || _firstMemo.containsKey(rich)) return hit;
     final i = rich.indexOf(scheme);
-    if (i == -1) return null;
-    final m = RegExp(r'sb://([^"?\\]+)').matchAsPrefix(rich, i);
-    return m?.group(1);
+    final m = i == -1
+        ? null
+        : RegExp(r'sb://([^"?\\]+)').matchAsPrefix(rich, i)?.group(1);
+    if (_firstMemo.length > 400) _firstMemo.clear();
+    return _firstMemo[rich] = m;
   }
+
+  static final _firstMemo = <String, String?>{};
 
   // -------------------------------------------------------------- estado
 

@@ -2,6 +2,24 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.3.0] — 2026-12-01
+
+### Added
+- **Swipe between days in the calendar**: in Month view, swipe the day panel left or right with your
+  finger to go to the next or previous day (it slides in from that side); if the day is in another
+  month, the month above follows.
+
+### Changed
+- **Whiteboards on the phone**: inside a whiteboard the list of whiteboards on the left is gone (it
+  took too much room); in the note, the whiteboards are a row at the bottom. The PC keeps the column.
+
+### Fixed
+- **Scrolling the notes list fast on the phone was slow**: each row prepared the whole text of its
+  note for the one-line preview (thousands of words in long notes) and searched the whole rich text
+  for a thumbnail every time it came on screen. The preview now uses only the first 200 characters,
+  the note's lines and thumbnail are remembered until it changes, and rows no longer clip their
+  rounded corners.
+
 ## [5.2.0] — 2026-12-01
 
 ### Added

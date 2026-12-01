@@ -134,7 +134,7 @@ class _PaletteState extends State<_Palette> {
           n.isTemporal ? Icons.alarm_rounded : Icons.sticky_note_2_outlined,
           n.title,
           () => widget.onOpenNote(n.id),
-          subtitle: n.hasPreview ? n.preview : null,
+          subtitle: n.hasPreview ? n.snippet : null,
         ));
     // Al buscar, primero las notas; sin buscar, primero las acciones.
     return q.isEmpty ? [...commands, ...notes] : [...notes, ...commands];

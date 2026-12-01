@@ -141,7 +141,7 @@ class _ArchivedTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     '${fechaCorta(note.updatedAt)}'
-                    '${note.hasPreview ? ' · ${note.preview}' : ''}',
+                    '${note.hasPreview ? ' · ${note.snippet}' : ''}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: p.secondary, fontSize: 12.5),

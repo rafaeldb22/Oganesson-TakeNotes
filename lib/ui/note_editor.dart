@@ -1025,8 +1025,11 @@ class _NoteEditorState extends State<NoteEditor> {
         decorationColor: c);
   }
 
-  /// Las pizarras de la nota, abajo: tocar una la abre, + crea otra.
-  Widget _boardsStrip(BuildContext context, Note n, bool writable) {
+  /// Las pizarras de la nota: tocar una la abre, + crea otra. En el PC es
+  /// una columna a la izquierda; en el móvil ([horizontal]) una fila debajo
+  /// de la nota, y dentro de la pizarra no sale (quitaba mucho sitio).
+  Widget _boardsStrip(BuildContext context, Note n, bool writable,
+      {bool horizontal = false}) {
     final boards = BoardData.all(n.rich);
     final current = _board?.id;
     if (boards.isEmpty && _board == null) return const SizedBox.shrink();
@@ -1037,7 +1040,62 @@ class _NoteEditorState extends State<NoteEditor> {
         _board!.toData(),
     ];
     // Columna a la izquierda: de la primera a la última, de arriba abajo.
-    final size = _board == null ? 92.0 : 76.0;
+    final size = horizontal ? 72.0 : (_board == null ? 92.0 : 76.0);
+    if (horizontal) {
+      return Container(
+        height: size + 20,
+        decoration: BoxDecoration(
+          border: Border(
+              top: BorderSide(
+                  color: Palette.separator(context).withValues(alpha: 0.6))),
+        ),
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          children: [
+            for (final (i, b) in shown.indexed)
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: BoardThumb(
+                  key: ValueKey('pizarra-${b.id}'),
+                  data: b,
+                  label:
+                      b.name.isNotEmpty ? b.name : trf('Pizarra {0}', [i + 1]),
+                  selected: false,
+                  size: size,
+                  onTap: () => _enterBoard(id: b.id),
+                  onRemove: writable ? () => _removeBoard(b.id) : null,
+                )
+                    .animate(delay: (40 * i).ms)
+                    .fadeIn(duration: Anim.medium)
+                    .slideY(begin: 0.25, curve: Anim.curve),
+              ),
+            if (writable)
+              Tooltip(
+                message: tr('Nueva pizarra'),
+                child: Bouncy(
+                  pressedScale: 0.92,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _enterBoard(fresh: true),
+                    child: Container(
+                      width: size * 0.7,
+                      height: size,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                            color: Palette.separator(context), width: 1.4),
+                      ),
+                      child: Icon(Icons.add_rounded,
+                          size: 26, color: Palette.accent(context)),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return AnimatedContainer(
       duration: Anim.medium,
       curve: Anim.curve,
@@ -1536,7 +1594,8 @@ class _NoteEditorState extends State<NoteEditor> {
                 child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (n != null) _boardsStrip(context, n, writable),
+                      if (n != null && !compact)
+                        _boardsStrip(context, n, writable),
                       Expanded(
                         child: Whiteboard(
                           key: const ValueKey('pizarra-nota'),
@@ -1565,7 +1624,8 @@ class _NoteEditorState extends State<NoteEditor> {
                 child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (n != null) _boardsStrip(context, n, writable),
+                      if (n != null && !compact)
+                        _boardsStrip(context, n, writable),
                       Expanded(
                         child: Center(
                           child: ConstrainedBox(
@@ -1774,6 +1834,9 @@ class _NoteEditorState extends State<NoteEditor> {
                       ),
                     ]),
               ),
+            // En el móvil, las pizarras en una fila debajo de la nota.
+            if (_board == null && n != null && compact)
+              _boardsStrip(context, n, writable, horizontal: true),
           ],
         ),
       ),
