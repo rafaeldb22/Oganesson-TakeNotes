@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute;
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/note.dart';
@@ -49,7 +51,7 @@ class NoteHistory {
     try {
       final raw = p.getString(_key);
       if (raw == null) return;
-      (jsonDecode(raw) as Map).forEach((id, list) {
+      (await decodeJsonOffThread(raw) as Map).forEach((id, list) {
         final saved = (list as List)
             .map(NoteVersion.fromJson)
             .whereType<NoteVersion>()
@@ -103,3 +105,8 @@ class NoteHistory {
         }));
   }
 }
+
+/// JSON grande (caché de notas, historial) decodificado en otro hilo: en el
+/// móvil bloqueaba la animación de inicio. Los pequeños, aquí mismo.
+Future<Object?> decodeJsonOffThread(String raw) async =>
+    raw.length < 50000 ? jsonDecode(raw) : compute(jsonDecode, raw);

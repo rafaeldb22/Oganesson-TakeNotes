@@ -52,10 +52,17 @@ Future<void> main(List<String> args) async {
     windowManager.addListener(_RepaintOnWindowChange());
   }
 
-  // Antes que el tema: el elegido puede venir de un mod.
-  await Mods.instance.load();
-  await themeSettings.load();
-  await appLanguage.load();
+  // A la vez (antes iban una tras otra y retrasaban el primer fotograma).
+  await Future.wait([
+    // Antes que el tema: el elegido puede venir de un mod.
+    Mods.instance.load().then((_) => themeSettings.load()),
+    appLanguage.load(),
+    if (AppConfig.isConfigured)
+      Supabase.initialize(
+        url: AppConfig.supabaseUrl,
+        publishableKey: AppConfig.supabaseAnonKey,
+      ),
+  ]);
   // Bandeja del sistema, Ctrl+Alt+N y cerrar = ocultar.
   if (!kIsWeb && Platform.isWindows) {
     unawaited(DesktopIntegration.instance.init());
@@ -67,12 +74,6 @@ Future<void> main(List<String> args) async {
   }
   themeSettings.onThemeChanged = WidgetBridge.refresh;
 
-  if (AppConfig.isConfigured) {
-    await Supabase.initialize(
-      url: AppConfig.supabaseUrl,
-      publishableKey: AppConfig.supabaseAnonKey,
-    );
-  }
   runApp(const NotasApp());
   // Abierta con Windows (--background): se queda oculta en la bandeja.
   if (!kIsWeb &&

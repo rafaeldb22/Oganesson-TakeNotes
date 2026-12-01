@@ -8,7 +8,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Color;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/note.dart';
@@ -335,7 +334,8 @@ class Reminders {
   Future<void> init() async {
     if (!supported || _ready) return;
     try {
-      tzdata.initializeTimeZones();
+      // Sin cargar la base de husos horarios (cientos de ms en el móvil, antes
+      // del primer fotograma): los avisos se programan en tz.UTC.
       const settings = InitializationSettings(
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         windows: WindowsInitializationSettings(

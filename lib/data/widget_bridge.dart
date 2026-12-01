@@ -17,6 +17,7 @@ class WidgetBridge {
 
   static Timer? _debounce;
   static bool _initialHandled = false;
+  static bool _pushed = false;
 
   static List<Note> _last = const [];
   static List<Note> _lastCalendar = const [];
@@ -32,7 +33,12 @@ class WidgetBridge {
     _debounce?.cancel();
     // Pintar los widgets cuesta: mientras se escribe, como mucho tras 4 s
     // de pausa.
-    _debounce = Timer(const Duration(seconds: 4), () => _push(notes, calendar));
+    // Al abrir la app, más tarde: los widgets ya estaban pintados y dibujarlos
+    // (hasta 12 imágenes) justo tras la animación de inicio daba tirones.
+    _debounce = Timer(Duration(seconds: _pushed ? 4 : 20), () {
+      _pushed = true;
+      _push(notes, calendar);
+    });
   }
 
   static Future<void> _push(List<Note> notes, List<Note> calendar) async {

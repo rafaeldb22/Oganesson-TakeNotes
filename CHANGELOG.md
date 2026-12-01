@@ -2,6 +2,16 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.4.1] — 2026-12-01
+
+### Changed
+- **Faster startup, especially on the phone**: the time-zone database is no longer loaded before the
+  first frame (reminders are scheduled in UTC), settings, language and the Supabase session load at
+  the same time instead of one after another, the saved notes and their history are decoded off the
+  main thread when they are large, the startup animation waits at most 0.8 s (was 1.5 s) for the app
+  to settle, and the Android home-screen widgets are redrawn 20 s after opening instead of 4 s, so
+  they no longer stutter the first seconds of use.
+
 ## [5.4.0] — 2026-12-01
 
 ### Added

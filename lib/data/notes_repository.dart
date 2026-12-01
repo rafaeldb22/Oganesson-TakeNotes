@@ -536,7 +536,8 @@ class NotesRepository extends ChangeNotifier {
     if (_disposed) return;
     await history.load(_prefs);
     if (_disposed) return;
-    _loadLocal();
+    await _loadLocal();
+    if (_disposed) return;
     _notes.values.toList().forEach(_absorbSubtasks);
     _loadShares();
     loaded = true;
@@ -1510,12 +1511,12 @@ class NotesRepository extends ChangeNotifier {
 
   // ------------------------------------------------------------- local
 
-  void _loadLocal() {
+  Future<void> _loadLocal() async {
     final prefs = _prefs!;
     try {
       final raw = prefs.getString(_cacheKey);
       if (raw != null) {
-        for (final m in jsonDecode(raw) as List) {
+        for (final m in await decodeJsonOffThread(raw) as List) {
           final n = Note.fromRow(Map<String, dynamic>.from(m as Map));
           _notes[n.id] = n;
         }
