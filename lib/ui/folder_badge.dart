@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
 /// Icono de carpeta en un círculo de su color, como PNG: es la imagen de los
 /// avisos (en lugar del logo de Oganesson). Se guarda por color.
@@ -52,7 +53,9 @@ Future<Uri?> folderBadgeFile(int color) async {
   final bytes = await folderBadgePng(color);
   if (bytes == null) return null;
   try {
-    final dir = Directory('${Directory.systemTemp.path}/oganesson_avisos');
+    // Carpeta que el sistema no vacía: Android lee el icono al saltar el aviso.
+    final dir = Directory(
+        '${(await getApplicationSupportDirectory()).path}/oganesson_avisos');
     await dir.create(recursive: true);
     final f = File(
         '${dir.path}/carpeta_${color.toRadixString(16).padLeft(8, '0')}.png');

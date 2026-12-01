@@ -2,6 +2,15 @@
 
 All notable changes to Oganesson TakeNotes (formerly *Notas* / *BabuNotes*).
 
+## [5.4.2] — 2026-12-01
+
+### Fixed
+- **The phone no longer crawls for the first seconds after opening**: every launch rescheduled all
+  reminders (up to 300), each carrying its folder icon as an embedded PNG, which the notification
+  plugin rewrote in Android's preferences once per reminder on the main thread. Reminders are now only
+  rescheduled when something changed (or once a day), a few seconds after the startup animation, and
+  the folder icon is passed as a file instead of inside every reminder.
+
 ## [5.4.1] — 2026-12-01
 
 ### Changed

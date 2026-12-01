@@ -249,7 +249,9 @@ class Reminders {
   bool _permissionAsked = false;
   bool _prefsLoaded = false;
   bool _windowsCleaned = false;
-  String _lastSignature = '';
+  /// Firma de lo último programado; null hasta leer la guardada.
+  String? _lastSignature;
+  static const _kSignature = 'avisos_firma';
   List<Note>? _lastNotes;
   List<Note> _active = const [];
   Timer? _debounce;
@@ -271,27 +273,23 @@ class Reminders {
   /// color salen en el aviso.
   Folder? Function(String? id)? folderOf;
 
-  /// Imágenes de carpeta ya preparadas para los avisos, por color.
-  final _badges = <int, Uint8List>{};
+  /// Imágenes de carpeta ya preparadas para los avisos, por color. Como
+  /// archivo: con los bytes dentro, Android guardaba el PNG en cada aviso
+  /// programado y reescribirlos todos bloqueaba la app al abrirla.
   final _badgeFiles = <int, Uri>{};
 
   Future<void> _prepareBadges(Iterable<Note> notes) async {
     for (final n in notes) {
       final c = folderOf?.call(n.folderId)?.color;
-      if (c == null || _badges.containsKey(c)) continue;
-      final png = await folderBadgePng(c);
-      if (png != null) _badges[c] = png;
-      if (Platform.isWindows) {
-        final f = await folderBadgeFile(c);
-        if (f != null) _badgeFiles[c] = f;
-      }
+      if (c == null || _badgeFiles.containsKey(c)) continue;
+      final f = await folderBadgeFile(c);
+      if (f != null) _badgeFiles[c] = f;
     }
   }
 
   NotificationDetails _details(String noteId,
       {bool done = true, Folder? folder}) {
     final color = folder?.color;
-    final badge = color == null ? null : _badges[color];
     final file = color == null ? null : _badgeFiles[color];
     return NotificationDetails(
       android: AndroidNotificationDetails(
@@ -301,7 +299,7 @@ class Reminders {
         importance: Importance.high,
         priority: Priority.high,
         category: AndroidNotificationCategory.reminder,
-        largeIcon: badge == null ? null : ByteArrayAndroidBitmap(badge),
+        largeIcon: file == null ? null : FilePathAndroidBitmap(file.toFilePath()),
         color: color == null ? null : Color(color),
         subText: folder?.name,
         actions: [
@@ -579,17 +577,27 @@ class Reminders {
     // Se mira tras una pausa, no en cada tecla: la firma recorre todas las
     // tareas y sus títulos.
     _debounce?.cancel();
-    _debounce = Timer(const Duration(seconds: 2), () {
+    // Al abrir la app, después de la animación de inicio.
+    _debounce =
+        Timer(Duration(seconds: _lastSignature == null ? 6 : 2), () async {
+      final p = await loadPrefs();
+      final sp = await SharedPreferences.getInstance();
+      // Android conserva los avisos programados entre aperturas: si nada
+      // cambió, no se reprograman (eran cientos de llamadas al abrir la app).
+      // En Windows los lanza la app, así que se preparan siempre.
+      _lastSignature ??=
+          Platform.isAndroid ? sp.getString(_kSignature) ?? '' : '';
       final relevant = notes
           .where((n) => n.isTemporal && !n.done && !n.deleted && !n.isEmpty)
           .toList();
       final today = DateTime.now().toIso8601String().substring(0, 10);
-      final sig = '${prefs.encode()}|$today|${relevant.map((n) => '${n.id}|'
+      final sig = '${p.encode()}|$today|${relevant.map((n) => '${n.id}|'
           '${n.dueAt}|${n.remindAt}|${n.isSingleDay}|${n.title}|${n.vault}|'
           '${n.alerts}|${folderOf?.call(n.folderId)?.color}').join(';')}';
       if (sig == _lastSignature) return;
       _lastSignature = sig;
-      _apply(relevant);
+      await _apply(relevant);
+      if (Platform.isAndroid && _ready) await sp.setString(_kSignature, sig);
     });
   }
 
@@ -598,13 +606,8 @@ class Reminders {
   Future<void> _apply(List<Note> notes) async {
     await init();
     if (!_ready) return;
-    final wasLoaded = _prefsLoaded;
     final p = await loadPrefs();
     await _loadSnoozes();
-    // La firma se calculó con los valores por defecto: se actualiza.
-    if (!wasLoaded && _lastNotes != null) {
-      _lastSignature = '';
-    }
     if (notes.isNotEmpty && p.enabled) await askPermission();
     await _prepareBadges(notes);
 
